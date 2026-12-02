@@ -102,7 +102,8 @@ export default function App() {
   )
   const [insightPeriod, setInsightPeriod] = useState<InsightPeriod>(() => {
     const v = localStorage.getItem('spenza-insight-period') as InsightPeriod | null
-    return v && ['daily', 'monthly', 'yearly'].includes(v) ? v : 'daily'
+    if (v === 'yearly') return 'monthly'
+    return v === 'daily' || v === 'monthly' ? v : 'daily'
   })
   const [insightDate, setInsightDate] = useState(
     () => localStorage.getItem('spenza-insight-date') || today(),
@@ -140,6 +141,7 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [homeCalendarOpen, setHomeCalendarOpen] = useState(false)
   const [activityCalendarOpen, setActivityCalendarOpen] = useState(false)
+  const [insightCalendarOpen, setInsightCalendarOpen] = useState(false)
   const [collapsedActivityGroups, setCollapsedActivityGroups] = useState<Set<string>>(
     () => new Set(),
   )
@@ -658,6 +660,24 @@ export default function App() {
     if (insightPeriod === 'monthly') return txDate.slice(0, 7) === insightDate.slice(0, 7)
     return txDate.slice(0, 4) === insightDate.slice(0, 4)
   }
+  const shiftInsightPeriod = (direction: number) => {
+    const d = new Date(`${insightDate}T12:00:00`)
+    const day = d.getDate()
+    if (insightPeriod === 'daily') {
+      d.setDate(day + direction)
+    } else if (insightPeriod === 'monthly') {
+      d.setDate(1)
+      d.setMonth(d.getMonth() + direction)
+      d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
+    } else {
+      const month = d.getMonth()
+      d.setDate(1)
+      d.setFullYear(d.getFullYear() + direction)
+      d.setMonth(month)
+      d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
+    }
+    setInsightDate(d.toISOString().slice(0, 10))
+  }
   const inActivityPeriod = (txDate: string) =>
     activityPeriod === 'daily' || activityPeriod === 'custom' ? txDate === activityDate : true
   const TxRow = ({ t, recent = false }: { t: Transaction; recent?: boolean }) => {
@@ -847,6 +867,12 @@ export default function App() {
       : data.transactions
     )
       .filter((t) => activityTypeFilter === 'all' || t.type === activityTypeFilter)
+      .map((t) => t.date),
+  )
+  const insightCalendarDates = new Set(
+    data.transactions
+      .filter((t) => (insightWalletId === 'all' || t.walletId === insightWalletId) &&
+        (insightCategory === 'all' || t.category === insightCategory))
       .map((t) => t.date),
   )
   const homePeriodTx = homeWallet
@@ -1284,29 +1310,26 @@ export default function App() {
             {data.wallets.length ? (
               <>
                 <div className="filters refFilters periodFilters">
-                  {(['monthly', 'yearly'] as InsightPeriod[]).map((p) => (
+                  {(['daily', 'monthly'] as InsightPeriod[]).map((p) => (
                     <button
                       key={p}
-                      className={
-                        (p === 'monthly' && insightPeriod === 'monthly') ||
-                        (p === 'yearly' && insightPeriod === 'yearly')
-                          ? 'selected'
-                          : ''
-                      }
+                      className={insightPeriod === p ? 'selected' : ''}
                       onClick={() => setInsightPeriod(p)}
                     >
-                      {p === 'monthly' ? 'daily' : 'monthly'}
+                      {p === 'daily' ? 'Daily' : 'Monthly'}
                     </button>
                   ))}
                   <button
-                    className={`calendarFilterButton ${insightPeriod === 'daily' ? 'selected' : ''}`}
-                    onClick={() => setInsightPeriod('daily')}
+                    className="calendarFilterButton"
+                    onClick={() => setInsightCalendarOpen(true)}
                   >
                     <span>Calendar</span>
                   </button>
                 </div>
                 <div className="insightNavigator">
-                  <ChevronLeft />
+                  <button type="button" aria-label="Previous date" onClick={() => shiftInsightPeriod(-1)}>
+                    <ChevronLeft />
+                  </button>
                   <label>
                     <span>{insightPeriodLabel}</span>
                     <input
@@ -1315,7 +1338,9 @@ export default function App() {
                       onChange={(e) => setInsightDate(e.target.value)}
                     />
                   </label>
-                  <ChevronRight />
+                  <button type="button" aria-label="Next date" onClick={() => shiftInsightPeriod(1)}>
+                    <ChevronRight />
+                  </button>
                 </div>
                 <div className="insightSelectors">
                   <label>
@@ -1468,6 +1493,19 @@ export default function App() {
               Reset local data
             </button>
           </section>
+        )}
+        {insightCalendarOpen && (
+          <TransactionCalendar
+            title="Insights calendar"
+            value={insightDate}
+            markedDates={insightCalendarDates}
+            onSelect={(d) => {
+              setInsightDate(d)
+              setInsightPeriod('daily')
+              setInsightCalendarOpen(false)
+            }}
+            onClose={() => setInsightCalendarOpen(false)}
+          />
         )}
         {homeCalendarOpen && (
           <TransactionCalendar

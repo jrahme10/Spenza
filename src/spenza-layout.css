@@ -358,9 +358,24 @@
   gap: 6px;
   margin: 4px 0 12px;
 }
-.insightNavigator > svg {
-  width: 15px;
+.insightNavigator > button {
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
   color: var(--muted);
+  cursor: pointer;
+}
+.insightNavigator > button:active {
+  background: var(--surface-2);
+}
+.insightNavigator > button svg {
+  width: 15px;
+  height: 15px;
 }
 .insightNavigator label {
   text-align: center;
