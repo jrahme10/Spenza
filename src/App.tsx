@@ -102,7 +102,8 @@ export default function App() {
   )
   const [insightPeriod, setInsightPeriod] = useState<InsightPeriod>(() => {
     const v = localStorage.getItem('spenza-insight-period') as InsightPeriod | null
-    return v && ['daily', 'monthly', 'yearly'].includes(v) ? v : 'daily'
+    if (v === 'yearly') return 'monthly'
+    return v === 'daily' || v === 'monthly' ? v : 'daily'
   })
   const [insightDate, setInsightDate] = useState(
     () => localStorage.getItem('spenza-insight-date') || today(),
