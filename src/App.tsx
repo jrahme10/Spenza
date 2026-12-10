@@ -345,6 +345,7 @@ export default function App() {
   const resetForm = () => {
     const defaultWallet =
       data.wallets.find((w) => w.id === localStorage.getItem('spenza-default-wallet-id')) ||
+      data.wallets.find((w) => w.id === homeWalletId) ||
       data.wallets[0]
     setEditing(null)
     setType('expense')
@@ -365,10 +366,12 @@ export default function App() {
     setOpen(true)
   }
   const applyChatTransaction = (draft: ChatTransactionDraft) => {
-    const preferredWallet = data.wallets.find((w) => w.id === defaultWalletId && w.currency === draft.currency) ||
-      data.wallets.find((w) => w.currency === draft.currency) ||
-      data.wallets.find((w) => w.id === defaultWalletId) ||
-      data.wallets[0]
+    const preferredWallet = defaultWalletId
+      ? data.wallets.find((w) => w.id === defaultWalletId && w.currency === draft.currency) ||
+        data.wallets.find((w) => w.currency === draft.currency) ||
+        data.wallets.find((w) => w.id === defaultWalletId) ||
+        data.wallets[0]
+      : data.wallets.find((w) => w.id === homeWalletId) || data.wallets[0]
     if (!preferredWallet) {
       setDialog({ title: 'Create a wallet first', message: 'Add at least one wallet before saving a transaction.', kind: 'info' })
       return false
