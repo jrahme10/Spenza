@@ -1,0 +1,1598 @@
+/*
+ * Spenza motion system.
+ * One set of timings and curves so every animation in the app feels related.
+ * Loaded last in main.tsx. Uses only opacity/transform (cheap on phones) and
+ * `backwards` fill, so nothing keeps a transform after it finishes.
+ */
+:root {
+  --spz-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spz-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --spz-dur-fast: 140ms;
+  --spz-dur-base: 320ms;
+  --spz-dur-slow: 520ms;
+}
+
+@keyframes spzRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes spzFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes spzPop {
+  0% {
+    transform: scale(0);
+  }
+  65% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes spzDraw {
+  from {
+    stroke-dashoffset: 40;
+  }
+}
+@keyframes spzFly {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-78px) scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes spzCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+}
+@keyframes spzCardOut {
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+
+/* Home: sections rise in one after another when the Home tab opens. */
+.homeScreen > * {
+  animation: spzRise var(--spz-dur-slow) var(--spz-ease) backwards;
+}
+.homeScreen > *:nth-child(2) { animation-delay: 50ms; }
+.homeScreen > *:nth-child(3) { animation-delay: 100ms; }
+.homeScreen > *:nth-child(4) { animation-delay: 150ms; }
+.homeScreen > *:nth-child(5) { animation-delay: 200ms; }
+.homeScreen > *:nth-child(6) { animation-delay: 250ms; }
+.homeScreen > *:nth-child(n + 7) { animation-delay: 300ms; }
+
+/* Transaction rows slide in; a newly saved row animates in on its own too.
+   (Animated on the swipe wrapper so it never fights the row's swipe position.) */
+.homeActivity .spzSwipe {
+  animation: spzRise var(--spz-dur-base) var(--spz-ease) backwards;
+}
+.homeActivity .homeDayGroup:first-of-type > .spzSwipe:nth-child(2) { animation-delay: 280ms; }
+.homeActivity .homeDayGroup:first-of-type > .spzSwipe:nth-child(3) { animation-delay: 320ms; }
+.homeActivity .homeDayGroup:first-of-type > .spzSwipe:nth-child(4) { animation-delay: 360ms; }
+.homeActivity .homeDayGroup:first-of-type > .spzSwipe:nth-child(5) { animation-delay: 400ms; }
+
+/* Counting numbers keep a steady width while they change. */
+.monthCard strong,
+.homeCashflowSummary strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Save celebration: a light overlay that never blocks taps and leaves by itself. */
+.spzCelebrate {
+  position: fixed;
+  inset: 0;
+  z-index: 10080;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.spzCelebrateCard {
+  min-width: 220px;
+  max-width: calc(100vw - 48px);
+  box-sizing: border-box;
+  padding: 26px 24px 22px;
+  border-radius: 24px;
+  background: var(--surface, #fff);
+  color: var(--text, #0c1521);
+  border: 1px solid var(--line, rgba(12, 21, 33, 0.08));
+  box-shadow: 0 24px 60px rgba(7, 16, 28, 0.22);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  animation: spzCardIn var(--spz-dur-base) var(--spz-ease) backwards;
+}
+.spzCelebrate.leaving .spzCelebrateCard {
+  animation: spzCardOut 260ms var(--spz-ease) forwards;
+}
+.spzBurst {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 8px;
+}
+.spzBurstSpark {
+  position: absolute;
+  left: 32px;
+  top: 32px;
+  width: 8px;
+  height: 8px;
+}
+.spzBurstSpark i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: spzFly 700ms var(--spz-ease) 120ms both;
+}
+.spzBurstSpark:nth-child(even) i {
+  border-radius: 2px;
+  animation-delay: 170ms;
+}
+.spzCheck {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent, #18dfb1);
+  color: #05251f;
+  animation: spzPop 460ms var(--spz-spring) 40ms both;
+}
+.spzCheck path {
+  stroke-dasharray: 40;
+  animation: spzDraw 420ms var(--spz-ease) 300ms both;
+}
+.spzCelebrateCard b {
+  font-size: 18px;
+  font-weight: 750;
+}
+.spzCelebrateCard span {
+  font-size: 14px;
+  color: var(--muted, #5b6b7c);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Insights: donut, category list and trend bars. */
+@keyframes spzDonutDraw {
+  from {
+    stroke-dasharray: 0 352;
+  }
+}
+@keyframes spzGrowX {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes spzGrowY {
+  from {
+    transform: scaleY(0);
+  }
+}
+.spzInsights {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 6px;
+}
+.spzDonutWrap {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  align-self: center;
+}
+.spzDonut {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.spzDonutTrack {
+  stroke: var(--surface3, #eef1f4);
+}
+.spzDonutSeg {
+  transition:
+    stroke-dasharray var(--spz-dur-slow) var(--spz-ease),
+    stroke-dashoffset var(--spz-dur-slow) var(--spz-ease),
+    opacity 220ms ease;
+  animation: spzDonutDraw 700ms var(--spz-ease) backwards;
+}
+.spzDonutSeg.dim {
+  opacity: 0.18;
+}
+.spzDonutCenter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  pointer-events: none;
+  text-align: center;
+}
+.spzDonutCenter small {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, #5b6b7c);
+}
+.spzDonutCenter strong {
+  font-size: 21px;
+  font-weight: 750;
+  color: var(--text, #0c1521);
+  font-variant-numeric: tabular-nums;
+}
+.spzLegend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.spzLegendRow {
+  display: grid !important;
+  grid-template-columns: 10px minmax(0, 1fr) 64px 36px auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+  color: var(--text, #0c1521) !important;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition:
+    background 200ms ease,
+    transform var(--spz-dur-fast) var(--spz-ease);
+  animation: spzRise var(--spz-dur-base) var(--spz-ease) backwards;
+}
+.spzLegendRow:active {
+  transform: scale(0.98);
+}
+.spzLegendRow.selected {
+  background: var(--surface2, #f1f4f7) !important;
+}
+.spzLegendRow em {
+  font-style: normal;
+}
+.spzLegendDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.spzLegendName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.spzLegendTrack {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface3, #eef1f4);
+  overflow: hidden;
+}
+.spzLegendTrack i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left;
+  transition: width var(--spz-dur-slow) var(--spz-ease);
+  animation: spzGrowX 700ms var(--spz-ease) backwards;
+}
+.spzLegendPct {
+  font-size: 12px;
+  color: var(--muted, #5b6b7c);
+  text-align: right;
+}
+.spzLegendRow b {
+  font-size: 14px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.spzTrend {
+  border-top: 1px solid var(--line, rgba(12, 21, 33, 0.08));
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.spzTrendHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.spzTrendHead b {
+  font-size: 14px;
+  font-weight: 700;
+}
+.spzTrendHead em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted, #5b6b7c);
+}
+.spzTrendBars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  height: 104px;
+}
+.spzTrendCol {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+}
+.spzTrendTrack {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 34px;
+}
+.spzTrendTrack i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 7px;
+  background: var(--surface3, #d5dce3);
+  transform-origin: bottom;
+  transition:
+    height var(--spz-dur-slow) var(--spz-spring),
+    background 250ms ease;
+  animation: spzGrowY 600ms var(--spz-spring) backwards;
+}
+.spzTrendTrack i.current {
+  background: var(--accent, #18dfb1);
+}
+.spzTrendCol em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted, #5b6b7c);
+  white-space: nowrap;
+}
+
+/* Swipe rows: the row slides left over an action tray. */
+.spzSwipe {
+  position: relative;
+  overflow: hidden;
+}
+.spzSwipe > .spzSwipeFront {
+  touch-action: pan-y;
+  transition: transform 300ms var(--spz-spring);
+  will-change: transform;
+}
+.spzSwipe > .spzSwipeFront.dragging {
+  transition: none;
+}
+.spzSwipeActions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  transition: width 300ms var(--spz-spring);
+}
+.spzSwipe.dragging .spzSwipeActions {
+  transition: none;
+}
+/* Design A: soft, tinted circles that grow in as the row slides away.
+   The whole 68px slot stays tappable; the circle is the visible part. */
+.spzSwipeAction {
+  flex: 0 0 68px;
+  width: 68px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.spzSwipeCircle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  transform-origin: center;
+  transition:
+    transform 320ms var(--spz-spring),
+    background 150ms ease;
+}
+.spzSwipe.dragging .spzSwipeCircle {
+  transition: background 150ms ease;
+}
+.spzSwipeCircle svg {
+  width: 19px;
+  height: 19px;
+}
+.spzSwipeAction.edit .spzSwipeCircle {
+  background: #e3edfc;
+  color: #2f6fe0;
+}
+.spzSwipeAction.delete .spzSwipeCircle {
+  background: #fde6e8;
+  color: #d92d3a;
+}
+.spzSwipeAction.edit:hover .spzSwipeCircle {
+  background: #d3e2fa;
+}
+.spzSwipeAction.delete:hover .spzSwipeCircle {
+  background: #fbd5d9;
+}
+.spzSwipeAction:active .spzSwipeCircle {
+  transform: scale(0.9) !important;
+}
+.spzSwipeAction:focus-visible {
+  outline: none;
+}
+.spzSwipeAction:focus-visible .spzSwipeCircle {
+  box-shadow: 0 0 0 3px #0c1521;
+}
+/* While open, the row keeps its rounded card edge instead of being cut flat. */
+.spzSwipe.open > .spzSwipeFront,
+.spzSwipe.dragging > .spzSwipeFront {
+  border-radius: 14px;
+}
+[data-theme='dark'] .spzSwipeAction.edit .spzSwipeCircle {
+  background: rgba(47, 111, 224, 0.22);
+  color: #8fb4f5;
+}
+[data-theme='dark'] .spzSwipeAction.delete .spzSwipeCircle {
+  background: rgba(217, 45, 58, 0.22);
+  color: #f29aa2;
+}
+/* The "More actions" button is only for mouse users; touch uses the swipe. */
+.spzSwipeMore {
+  display: none !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  .spzSwipeMore {
+    display: grid !important;
+    place-items: center;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    margin-left: 6px;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--muted, #5b6b7c) !important;
+    cursor: pointer;
+    opacity: 0.55;
+    transition: opacity 150ms ease, background 150ms ease;
+  }
+  .spzSwipe:hover .spzSwipeMore,
+  .spzSwipeMore:focus-visible,
+  .spzSwipe.open .spzSwipeMore {
+    opacity: 1;
+    background: var(--surface2, #f1f4f7) !important;
+  }
+}
+/* Rows are now wrapped, so spacing that used to rely on row order moves to the wrapper. */
+.activityGroupBody .spzSwipe {
+  margin: 0 10px;
+}
+.activityGroupBody .spzSwipe > .tx.tx {
+  margin: 0;
+}
+.activityGroupBody .spzSwipe:first-child {
+  margin-top: 8px;
+}
+.activityGroupBody .spzSwipe:last-child {
+  margin-bottom: 10px;
+}
+
+/* Bills: the moment a bill is marked paid. The card then settles into its normal paid style. */
+@keyframes spzPaidGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(24, 223, 177, 0.55);
+    background-color: color-mix(in srgb, var(--accent, #18dfb1) 16%, var(--surface, #fff));
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(24, 223, 177, 0);
+  }
+}
+@keyframes spzPaidRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(24, 223, 177, 0.6);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(24, 223, 177, 0);
+  }
+}
+@keyframes spzTick {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+.billCard.justPaid {
+  animation: spzPaidGlow 900ms var(--spz-ease);
+}
+.billActions .billPaid {
+  transition:
+    background 400ms ease,
+    color 400ms ease,
+    opacity 400ms ease;
+}
+.billCard.justPaid .billActions .billPaid,
+.billCard.justPaid .billActions .billPaid:disabled {
+  background: var(--accent, #18dfb1);
+  color: #05251f;
+  opacity: 1;
+  animation:
+    spzPop 460ms var(--spz-spring),
+    spzPaidRing 800ms var(--spz-ease) 120ms;
+}
+.billCard.justPaid .billActions .billPaid svg path,
+.billCard.justPaid .billActions .billPaid svg polyline {
+  stroke-dasharray: 24;
+  animation: spzTick 420ms var(--spz-ease) 180ms backwards;
+}
+.billCard.justPaid .billStatus {
+  display: inline-block;
+  animation: spzPop 420ms var(--spz-spring) 220ms backwards;
+}
+
+/* ---------- Small touches ---------- */
+
+/* Budget bars: grow in, glow softly near the limit, nudge once when over it. */
+@keyframes spzBudgetPulse {
+  0% { box-shadow: 0 0 0 0 rgba(214, 154, 53, 0.55); }
+  100% { box-shadow: 0 0 0 6px rgba(214, 154, 53, 0); }
+}
+@keyframes spzNudge {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+.budgetProgress i,
+.budgetCategory > div:last-child i {
+  transform-origin: left center;
+  animation: spzGrowX 700ms var(--spz-ease) 150ms backwards;
+  transition:
+    width 0.25s ease,
+    background-color 400ms ease;
+}
+.budgetCategory.is-warning > div:last-child i { background: #d69a35; }
+.budgetCategory.is-danger > div:last-child i { background: #d65b63; }
+.budgetProgress.is-warning,
+.budgetCategory.is-warning > div:last-child {
+  animation: spzBudgetPulse 1.4s ease-out 900ms 3;
+}
+.budgetProgress.is-danger,
+.budgetCategory.is-danger > div:last-child {
+  animation: spzNudge 420ms ease-in-out 850ms 2;
+}
+
+/* Bills: a line is drawn through the amount when it is marked paid. */
+.billMain strong {
+  position: relative;
+  width: fit-content;
+}
+.billMain strong::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 52%;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+}
+@keyframes spzStrike {
+  0% { transform: scaleX(0); opacity: 1; }
+  45% { transform: scaleX(1); opacity: 1; }
+  80% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+.billCard.justPaid .billMain strong::after {
+  animation: spzStrike 1500ms var(--spz-ease) 150ms both;
+}
+/* A one-time bill that is paid stays crossed out. */
+.billCard.paid.once .billMain strong::after {
+  transform: scaleX(1);
+  opacity: 0.7;
+  animation: none;
+}
+.billCard.paid.once.justPaid .billMain strong::after {
+  animation: spzGrowX 600ms var(--spz-ease) 150ms backwards;
+}
+
+/* Bell: rings and the badge pops when a new reminder arrives. */
+@keyframes spzRing {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(16deg); }
+  30% { transform: rotate(-14deg); }
+  45% { transform: rotate(10deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+.notificationBell.spzRinging > svg {
+  transform-origin: 50% 2px;
+  animation: spzRing 850ms ease-in-out;
+}
+.notificationBell > span {
+  animation: spzPop 380ms var(--spz-spring);
+}
+@keyframes spzToastIn {
+  from { opacity: 0; transform: translate(-50%, -26px); }
+}
+@keyframes spzToastOut {
+  to { opacity: 0; transform: translate(-50%, -20px); }
+}
+.spzNoticeToast {
+  position: fixed;
+  z-index: 10050;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  width: min(92vw, 400px);
+  display: grid !important;
+  grid-template-columns: 36px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 10px 14px 10px 10px !important;
+  margin: 0 !important;
+  border: 1px solid var(--line, rgba(12, 21, 33, 0.08)) !important;
+  border-radius: 16px !important;
+  background: var(--surface, #fff) !important;
+  color: var(--text, #0c1521) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18) !important;
+  text-align: left;
+  cursor: pointer;
+  animation: spzToastIn 420ms var(--spz-spring);
+}
+.spzNoticeToast.leaving {
+  animation: spzToastOut 380ms var(--spz-ease) forwards;
+}
+.spzNoticeToast > i {
+  grid-row: 1 / 3;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 223, 177, 0.14);
+  color: var(--accent, #18dfb1);
+}
+.spzNoticeToast.overdue > i {
+  background: rgba(214, 91, 99, 0.14);
+  color: #d65b63;
+}
+.spzNoticeToast b {
+  font-size: 13px;
+  font-weight: 800;
+}
+.spzNoticeToast small {
+  font-size: 11px;
+  color: var(--muted, #5b6b7c);
+}
+
+/* Cloud sync pill: slides up, and the tick pops when everything is synced. */
+@keyframes spzPillIn {
+  from { opacity: 0; transform: translate(-50%, 14px); }
+}
+@keyframes spzPillOut {
+  to { opacity: 0; transform: translate(-50%, 10px); }
+}
+.spzSyncPill {
+  animation: spzPillIn 320ms var(--spz-spring);
+  transition: background 300ms ease;
+}
+.spzSyncPill.leaving {
+  animation: spzPillOut 260ms var(--spz-ease) forwards;
+}
+.spzSyncPill .spzSyncTick {
+  animation: spzPop 420ms var(--spz-spring);
+}
+
+/* Loading: a shimmering outline of Home instead of a blank screen. */
+@keyframes spzShimmer {
+  from { background-position: -320px 0; }
+  to { background-position: 320px 0; }
+}
+.spzSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 18px;
+}
+.spzSk {
+  display: block;
+  height: 14px;
+  border-radius: 8px;
+  background-color: rgba(127, 140, 155, 0.14);
+  background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.45) 50%, transparent 100%);
+  background-size: 320px 100%;
+  background-repeat: no-repeat;
+  animation: spzShimmer 1.3s linear infinite;
+}
+[data-theme='dark'] .spzSk {
+  background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.08) 50%, transparent 100%);
+}
+.spzSk.round {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.spzSk.card {
+  height: 128px;
+  border-radius: 22px;
+}
+.spzSk.icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: 0 0 auto;
+}
+.spzSkHead,
+.spzSkRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.spzSkRow > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.spzSkStats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.spzSkStats .spzSk {
+  height: 54px;
+  border-radius: 14px;
+}
+
+/* Insights: change vs the previous period, and average per day. */
+@keyframes spzMetaIn {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.spzInsightMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -2px 0 10px;
+  font-size: 12px;
+  color: var(--muted, #5b6b7c);
+  animation: spzMetaIn 360ms var(--spz-ease) 80ms backwards;
+}
+.spzInsightMeta > span {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.spzInsightMeta > span:first-child {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(127, 140, 155, 0.12);
+  color: var(--text, #0c1521);
+}
+.spzInsightMeta > span.up {
+  background: rgba(217, 45, 58, 0.12);
+  color: #c4313c;
+}
+.spzInsightMeta > span.down {
+  background: rgba(24, 223, 177, 0.14);
+  color: #0a7d5f;
+}
+/* Four period buttons plus Calendar need a little more room than the old two. */
+.refPage .periodFilters {
+  max-width: 340px;
+}
+
+/* Add screen: type switch with a sliding highlight, and colour that follows the type. */
+.refTypeTabs {
+  position: relative;
+  isolation: isolate;
+}
+.refTypeTabs::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  top: 4px;
+  bottom: 4px;
+  left: calc(4px + var(--i, 0) * (100% - 4px) / 3);
+  width: calc((100% - 16px) / 3);
+  border-radius: 10px;
+  background: rgba(180, 35, 47, 0.14);
+  transition:
+    left 320ms var(--spz-spring),
+    background-color 240ms ease;
+}
+.refTypeTabs[data-type='income']::before {
+  --i: 1;
+  background: rgba(10, 125, 95, 0.14);
+}
+.refTypeTabs[data-type='transfer']::before {
+  --i: 2;
+  background: rgba(29, 86, 194, 0.14);
+}
+.refTypeTabs > button {
+  position: relative;
+  z-index: 1;
+  transition: color 240ms ease;
+}
+.refSheet .refTypeTabs > button.selected {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #b4232f !important;
+}
+.refSheet .refTypeTabs[data-type='income'] > button.selected {
+  color: #0a7d5f !important;
+}
+.refSheet .refTypeTabs[data-type='transfer'] > button.selected {
+  color: #1d56c2 !important;
+}
+.amountInput.type-expense {
+  color: #b4232f !important;
+}
+.amountInput.type-income {
+  color: #0a7d5f !important;
+}
+.amountInput.type-transfer {
+  color: #1d56c2 !important;
+}
+.amountInput {
+  transition: color 240ms ease;
+}
+[data-theme='dark'] .refSheet .refTypeTabs > button.selected {
+  color: #ff8a93 !important;
+}
+[data-theme='dark'] .refSheet .refTypeTabs[data-type='income'] > button.selected {
+  color: #5fe3bf !important;
+}
+[data-theme='dark'] .refSheet .refTypeTabs[data-type='transfer'] > button.selected {
+  color: #8ab4ff !important;
+}
+[data-theme='dark'] .amountInput.type-expense {
+  color: #ff8a93 !important;
+}
+[data-theme='dark'] .amountInput.type-income {
+  color: #5fe3bf !important;
+}
+[data-theme='dark'] .amountInput.type-transfer {
+  color: #8ab4ff !important;
+}
+.refSheet .primary.saveType-expense {
+  background: #b4232f !important;
+  box-shadow: 0 12px 28px rgba(180, 35, 47, 0.22) !important;
+  color: #fff !important;
+}
+.refSheet .primary.saveType-income {
+  background: #0a7d5f !important;
+  box-shadow: 0 12px 28px rgba(10, 125, 95, 0.22) !important;
+  color: #fff !important;
+}
+.refSheet .primary.saveType-transfer {
+  background: #1d56c2 !important;
+  box-shadow: 0 12px 28px rgba(29, 86, 194, 0.22) !important;
+  color: #fff !important;
+}
+[data-theme='dark'] .refSheet .primary.saveType-expense {
+  background: #d9434e !important;
+}
+[data-theme='dark'] .refSheet .primary.saveType-income {
+  background: #14a37f !important;
+}
+[data-theme='dark'] .refSheet .primary.saveType-transfer {
+  background: #3b74e0 !important;
+}
+
+/* Amount keypad: slides up, keys spring when pressed, and the colour follows the transaction type.
+   The keypad keeps every function it had (calculator, currency switch, Use Amount); only its look changes. */
+@keyframes spzPadUp {
+  from { opacity: 0; transform: translateY(40px); }
+}
+@keyframes spzKeyIn {
+  from { opacity: 0; transform: translateY(8px); }
+}
+.spenzaAmountKeypad {
+  animation: spzPadUp 380ms var(--spz-spring);
+}
+.spenzaAmountKeypad .amountKeypadGrid button {
+  height: 52px;
+  border: 0 !important;
+  border-radius: 16px;
+  background: var(--surface2, #111f31);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+  transition: transform 140ms var(--spz-ease), background-color 160ms ease;
+  animation: spzKeyIn 320ms var(--spz-ease) backwards;
+}
+.spenzaAmountKeypad .amountKeypadGrid button:nth-child(n) {
+  animation-delay: calc(var(--k, 0) * 18ms);
+}
+.spenzaAmountKeypad .amountKeypadGrid button:active {
+  transform: scale(0.9);
+}
+.spenzaAmountKeypad .amountKeypadGrid button.amountOperator,
+.spenzaAmountKeypad .amountKeypadGrid button.amountEquals {
+  color: var(--tint, #b4232f);
+}
+.spenzaAmountKeypad .amountKeypadGrid button.amountEquals {
+  background: var(--tint-bg, rgba(180, 35, 47, 0.14));
+}
+.spenzaAmountKeypad .amountCurrencyToggle button.selected {
+  background: var(--tint, #b4232f);
+  color: #fff;
+}
+.spenzaAmountKeypad .amountExpression {
+  color: var(--tint, #b4232f);
+}
+.spenzaAmountKeypad .amountEquationResult {
+  color: var(--tint, #b4232f);
+}
+.spenzaAmountKeypad .amountKeypadOk {
+  background: var(--tint, #b4232f);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(180, 35, 47, 0.24);
+  transition: transform 140ms var(--spz-ease);
+}
+.spenzaAmountKeypad .amountKeypadOk:active {
+  transform: scale(0.98);
+}
+.spenzaAmountKeypad[data-type='income'] {
+  --tint: #0a7d5f;
+  --tint-bg: rgba(10, 125, 95, 0.14);
+}
+.spenzaAmountKeypad[data-type='income'] .amountKeypadOk {
+  box-shadow: 0 10px 24px rgba(10, 125, 95, 0.24);
+}
+.spenzaAmountKeypad[data-type='transfer'] {
+  --tint: #1d56c2;
+  --tint-bg: rgba(29, 86, 194, 0.14);
+}
+.spenzaAmountKeypad[data-type='transfer'] .amountKeypadOk {
+  box-shadow: 0 10px 24px rgba(29, 86, 194, 0.24);
+}
+[data-theme='dark'] .spenzaAmountKeypad {
+  --tint: #ff8a93;
+  --tint-bg: rgba(255, 138, 147, 0.16);
+}
+[data-theme='dark'] .spenzaAmountKeypad[data-type='income'] {
+  --tint: #5fe3bf;
+  --tint-bg: rgba(95, 227, 191, 0.16);
+}
+[data-theme='dark'] .spenzaAmountKeypad[data-type='transfer'] {
+  --tint: #8ab4ff;
+  --tint-bg: rgba(138, 180, 255, 0.16);
+}
+[data-theme='dark'] .spenzaAmountKeypad .amountKeypadOk {
+  color: #0b1620;
+}
+[data-theme='dark'] .spenzaAmountKeypad[data-type='expense'] .amountKeypadOk {
+  background: #d9434e;
+  color: #fff;
+}
+[data-theme='dark'] .spenzaAmountKeypad[data-type='income'] .amountKeypadOk {
+  background: #14a37f;
+  color: #fff;
+}
+[data-theme='dark'] .spenzaAmountKeypad[data-type='transfer'] .amountKeypadOk {
+  background: #3b74e0;
+  color: #fff;
+}
+
+/* Add screen: quick category chips above the category field. */
+.categoryChips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 2px -2px 10px;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  /* Fade the right edge so it reads as a slider you can swipe on. */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  overscroll-behavior-x: contain;
+}
+.categoryChips::after {
+  content: '';
+  flex: 0 0 4px;
+}
+.categoryChips::-webkit-scrollbar {
+  display: none;
+}
+.categoryChip {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line, rgba(12, 21, 33, 0.1)) !important;
+  border-radius: 999px !important;
+  background: var(--surface, #fff) !important;
+  color: var(--text, #0c1521) !important;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    transform 140ms var(--spz-ease),
+    background-color 200ms ease,
+    color 200ms ease;
+  animation: spzKeyIn 320ms var(--spz-ease) backwards;
+  animation-delay: calc(var(--c, 0) * 40ms + 60ms);
+}
+.categoryChip:nth-child(2) { --c: 1; }
+.categoryChip:nth-child(3) { --c: 2; }
+.categoryChip:nth-child(4) { --c: 3; }
+.categoryChip:nth-child(5) { --c: 4; }
+.categoryChip:nth-child(6) { --c: 5; }
+.categoryChip:nth-child(7) { --c: 6; }
+.categoryChip:active {
+  transform: scale(0.94);
+}
+.categoryChip.selected {
+  background: var(--text, #0c1521) !important;
+  border-color: transparent !important;
+  color: var(--surface, #fff) !important;
+}
+.categoryChip.more {
+  color: var(--muted, #5b6b7c) !important;
+  border-style: dashed !important;
+}
+[data-theme='dark'] .categoryChip.selected {
+  background: #e9f1f7 !important;
+  color: #0b1620 !important;
+}
+
+/* After saving a new transaction: "Add another" and "Done". The card takes taps, the rest of the app does not. */
+.spzCelebrate.choices .spzCelebrateCard {
+  pointer-events: auto;
+}
+.spzCelebrateActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 16px;
+  width: 100%;
+  animation: spzMetaIn 360ms var(--spz-ease) 260ms backwards;
+}
+.spzCelebrateActions button {
+  height: 44px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 140ms var(--spz-ease);
+}
+.spzCelebrateActions button:active {
+  transform: scale(0.96);
+}
+.spzCelebrateAgain {
+  border: 0;
+  background: var(--accent, #18dfb1);
+  color: #05251f;
+}
+.spzCelebrateDone {
+  border: 1px solid var(--line, rgba(12, 21, 33, 0.12));
+  background: var(--surface, #fff);
+  color: var(--text, #0c1521);
+}
+.spzCelebrateActions button:only-child {
+  grid-column: 1 / -1;
+}
+
+/* The Save button shows "Saving…" briefly while the transaction is written. */
+.refSheet .primary:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* Home layout: date line, quick add, bill banner, spending change and income-vs-spent bar. */
+.spzHomeDate {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #5b6b7c);
+  animation: spzMetaIn 360ms var(--spz-ease) 60ms backwards;
+}
+.spzHomeChange {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(127, 140, 155, 0.12);
+  color: var(--muted, #5b6b7c);
+  animation: spzMetaIn 360ms var(--spz-ease) 260ms backwards;
+}
+.spzHomeChange.up {
+  background: rgba(217, 45, 58, 0.12);
+  color: #c4313c;
+}
+.spzHomeChange.down {
+  background: rgba(24, 223, 177, 0.14);
+  color: #0a7d5f;
+}
+.spzQuickRow {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+.spzQuick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px 9px;
+  border: 1px solid var(--line, rgba(12, 21, 33, 0.08)) !important;
+  border-radius: 16px !important;
+  background: var(--surface, #fff) !important;
+  color: var(--text, #0c1521) !important;
+  transition: transform 140ms var(--spz-ease);
+  animation: spzKeyIn 360ms var(--spz-ease) backwards;
+}
+.spzQuick:nth-child(2) { animation-delay: 60ms; }
+.spzQuick:nth-child(3) { animation-delay: 120ms; }
+.spzQuick:nth-child(4) { animation-delay: 180ms; }
+.spzQuick:active {
+  transform: scale(0.94);
+}
+.spzQuick > span {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+}
+.spzQuick.expense > span { background: rgba(180, 35, 47, 0.12); color: #b4232f; }
+.spzQuick.income > span { background: rgba(10, 125, 95, 0.14); color: #0a7d5f; }
+.spzQuick.transfer > span { background: rgba(29, 86, 194, 0.12); color: #1d56c2; }
+.spzQuick.scan > span { background: rgba(124, 77, 224, 0.12); color: #6b2fd6; }
+.spzQuick small {
+  font-size: 11px;
+  font-weight: 700;
+}
+[data-theme='dark'] .spzQuick.expense > span { background: rgba(255, 138, 147, 0.16); color: #ff8a93; }
+[data-theme='dark'] .spzQuick.income > span { background: rgba(95, 227, 191, 0.16); color: #5fe3bf; }
+[data-theme='dark'] .spzQuick.transfer > span { background: rgba(138, 180, 255, 0.16); color: #8ab4ff; }
+[data-theme='dark'] .spzQuick.scan > span { background: rgba(195, 162, 255, 0.16); color: #c3a2ff; }
+.spzBillBanner {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: rgba(24, 223, 177, 0.1);
+  color: var(--text, #0c1521);
+  animation: spzRise 420ms var(--spz-spring) 120ms backwards;
+}
+.spzBillBanner > svg {
+  color: var(--accent, #18dfb1);
+}
+.spzBillBanner.overdue {
+  background: rgba(217, 45, 58, 0.1);
+}
+.spzBillBanner.overdue > svg {
+  color: #d65b63;
+}
+.spzBillBanner b {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+}
+.spzBillBanner small {
+  font-size: 11px;
+  color: var(--muted, #5b6b7c);
+}
+.spzBillBanner button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--text, #0c1521);
+  color: var(--surface, #fff);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.spzFlow {
+  margin: 0 0 14px;
+  animation: spzMetaIn 360ms var(--spz-ease) 200ms backwards;
+}
+.spzFlowBar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(127, 140, 155, 0.14);
+}
+.spzFlowBar > i {
+  display: block;
+  flex-basis: 0;
+  min-width: 0;
+  transform-origin: left center;
+  animation: spzGrowX 700ms var(--spz-ease) 260ms backwards;
+}
+.spzFlowBar > i.spent {
+  background: #ff5f68;
+}
+.spzFlowBar > i.left {
+  background: #4aa8ff;
+}
+.spzFlowLabels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted, #5b6b7c);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dark Home: use the exact dark tones from the approved dark design (background, cards, muted text).
+   Light mode is unchanged. */
+:root[data-theme='dark'] {
+  --bg: #08111d;
+  --surface: #0f1b2b;
+  --text: #f2f7fc;
+  --muted: #93a4b6;
+  --nav: rgba(8, 17, 29, 0.96);
+}
+
+/* Home redesign: account row, navy net card, quick-action card, letter avatars for activity rows. */
+.spzHomeHeader h1 {
+  margin-top: 2px;
+}
+.spzAccountRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.spzAccountPick {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 12px 0 7px;
+  border-radius: 15px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, rgba(12, 21, 33, 0.08));
+}
+.spzAvatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #0c1a2a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+:root[data-theme='dark'] .spzAccountPick .spzAvatar {
+  background: #1f3a57;
+}
+.spzAccountText {
+  flex: 1;
+  min-width: 0;
+}
+.spzAccountText select {
+  width: 100%;
+  min-width: 0;
+  appearance: auto;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--text, #0c1521);
+  font-size: 14px;
+  font-weight: 800;
+  padding: 0;
+  box-shadow: none !important;
+  text-overflow: ellipsis;
+}
+/* Narrow phones: give the account name more room by tightening the row. */
+@media (max-width: 400px) {
+  .spzAccountRow {
+    gap: 6px;
+  }
+  .spzAccountPick {
+    gap: 6px;
+    padding: 0 4px 0 4px;
+  }
+  .spzAccountPick .spzAvatar {
+    width: 26px;
+    height: 26px;
+    font-size: 10px;
+  }
+  .spzSegment {
+    padding: 3px 2px;
+  }
+  .spzSegment > button {
+    min-width: 30px;
+    padding: 0 5px;
+  }
+  .spzAccountRow .spzWalletsIcon {
+    width: 38px;
+    min-width: 38px;
+    padding: 0;
+  }
+}
+.spzSegment {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--surface2, #f1f4f7);
+  border: 1px solid var(--line, rgba(12, 21, 33, 0.08));
+}
+.spzSegment > button {
+  height: 34px;
+  min-width: 36px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--muted, #5b6b7c) !important;
+  font-size: 13px;
+  font-weight: 800;
+}
+.spzSegment > button.selected {
+  background: var(--surface, #fff) !important;
+  color: var(--text, #0c1521) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.spzWalletsIcon {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border-radius: 15px;
+}
+.spzHero {
+  margin: 0 0 12px;
+  padding: 16px 18px 18px;
+  border-radius: 22px;
+  background: #0c1a2a;
+  color: #fff;
+  animation: spzRise 460ms var(--spz-spring);
+}
+[data-theme='dark'] .spzHero {
+  background: #12233a;
+}
+.spzHeroTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.spzHeroTop > span {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.72);
+}
+.spzHeroTop > button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #fff !important;
+  cursor: pointer;
+}
+.spzHeroTop > button svg {
+  width: 16px;
+  height: 16px;
+}
+.spzHeroAmount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+.spzHeroAmount > strong {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.spzHero .spzHomeChange {
+  margin-top: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.85);
+}
+.spzHero .spzHomeChange.up {
+  background: rgba(255, 107, 117, 0.22);
+  color: #ff9aa2;
+}
+.spzHero .spzHomeChange.down {
+  background: rgba(24, 223, 177, 0.22);
+  color: #5fe3bf;
+}
+.spzFlowHero {
+  margin: 0 0 14px;
+}
+.spzFlowHero .spzFlowBar {
+  background: rgba(255, 255, 255, 0.12);
+}
+.spzFlowHero .spzFlowBar > i.left {
+  background: #18dfb1;
+}
+.spzFlowHero .spzFlowBar > i.spent {
+  background: #ff5f68;
+}
+.spzHeroStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.spzHeroStats > div {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.spzHeroStats span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.6);
+}
+.spzHeroStats strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.spzHeroStats strong.income {
+  color: #5fe3bf;
+}
+.spzHeroStats strong.spent {
+  color: #ff8a93;
+}
+.spzQuickCard {
+  margin: 0 0 12px;
+  padding: 10px;
+  border-radius: 20px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, rgba(12, 21, 33, 0.08));
+}
+.spzQuickCard .spzQuickRow {
+  margin: 0;
+}
+.spzBillBanner button {
+  background: var(--accent, #18dfb1) !important;
+  color: #05251f !important;
+}
+.spzHomeDate {
+  text-transform: none;
+}
+.txIcon.txLetter {
+  background: color-mix(in srgb, var(--c, #5b6b7c) 15%, transparent) !important;
+  color: var(--c, #5b6b7c) !important;
+}
+.txLetter {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* Respect the device's "reduce motion" setting everywhere above. */
+@media (prefers-reduced-motion: reduce) {
+  .homeScreen > *,
+  .homeActivity .spzSwipe,
+  .spzSwipe > .spzSwipeFront,
+  .spzSwipeActions,
+  .spzSwipeCircle,
+  .budgetProgress,
+  .budgetProgress i,
+  .budgetCategory > div:last-child,
+  .budgetCategory > div:last-child i,
+  .billCard.justPaid .billMain strong::after,
+  .notificationBell.spzRinging > svg,
+  .notificationBell > span,
+  .spzNoticeToast,
+  .spzSyncPill,
+  .spzSyncPill .spzSyncTick,
+  .spzSk,
+  .spzCelebrateCard,
+  .spzCelebrate.leaving .spzCelebrateCard,
+  .spzBurstSpark i,
+  .spzCheck,
+  .spzCheck path,
+  .billCard.justPaid,
+  .billCard.justPaid .billActions .billPaid,
+  .billCard.justPaid .billActions .billPaid svg path,
+  .billCard.justPaid .billStatus,
+  .spzDonutSeg,
+  .spzLegendRow,
+  .spzLegendTrack i,
+  .spzTrendTrack i {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
+  .spzBurstSpark {
+    display: none;
+  }
+  .spzSk,
+  .budgetProgress,
+  .budgetCategory > div:last-child,
+  .notificationBell.spzRinging > svg {
+    animation: none !important;
+  }
+  .refTypeTabs::before,
+  .refTypeTabs > button,
+  .amountInput,
+  .categoryChip,
+  .spzQuick,
+  .spzBillBanner,
+  .spzFlowBar > i,
+  .spenzaAmountKeypad,
+  .spenzaAmountKeypad .amountKeypadGrid button {
+    animation: none !important;
+    transition: none !important;
+  }
+  .amountInput {
+    transition: none !important;
+  }
+}

@@ -128,8 +128,12 @@ function openAmountKeypad(input: HTMLInputElement, sheet: Element) {
   let draftValue = input.value || ''
   const pad = document.createElement('div')
   pad.className = 'spenzaAmountKeypad'
+  // Lets the keypad take the colour of the transaction type (expense, income or transfer).
+  pad.dataset.type = sheet.querySelector('.refTypeTabs')?.getAttribute('data-type') || 'expense'
   pad.innerHTML = `<div class="amountKeypadHandle"></div><div class="amountCurrencyRow"><span>Enter amount in</span><div class="amountCurrencyToggle"><button type="button" data-currency="USD">USD $</button><button type="button" data-currency="LBP">LBP</button></div></div><div class="amountKeypadDisplay"><span class="amountExpression">${draftValue || '0'}</span><small class="amountEquationResult"></small><small class="amountCurrencyConversion"></small></div><div class="amountKeypadGrid"><button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button><button data-key="/" class="amountOperator">÷</button><button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button><button data-key="*" class="amountOperator">×</button><button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="-" class="amountOperator">−</button><button data-key=".">.</button><button data-key="0">0</button><button data-key="back" aria-label="Delete">⌫</button><button data-key="+" class="amountOperator">+</button><button data-key="(" class="amountOperator">(</button><button data-key=")" class="amountOperator">)</button><button data-key="clear" class="amountOperator">C</button><button data-key="equals" class="amountEquals">=</button></div><button class="amountKeypadOk">Use Amount</button>`
   document.body.appendChild(pad)
+  // Stagger the key entrance: each key gets its position as --k.
+  pad.querySelectorAll<HTMLButtonElement>('.amountKeypadGrid button').forEach((b, i) => b.style.setProperty('--k', String(i)))
   const onOutside = (event: PointerEvent) => {
     const target = event.target as Node | null
     if (!target || pad.contains(target) || input.contains(target)) return

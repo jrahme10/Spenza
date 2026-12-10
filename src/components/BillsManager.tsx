@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CalendarClock,
@@ -12,6 +12,8 @@ import {
 import { Bill, BillRecurrence, BillReminder, Currency, SpenzaData, Transaction } from '../lib/db'
 import { localRepository } from '../lib/repository'
 import { deterministicUuid, localDateString } from '../lib/localDate'
+import { isPayable, nextDueDate } from '../lib/billSchedule'
+import SaveCelebration, { type Celebration } from './SaveCelebration'
 
 type Props = { data: SpenzaData; setData: React.Dispatch<React.SetStateAction<SpenzaData>> }
 type BillForm = {
@@ -32,20 +34,6 @@ const money = (n: number, c: Currency) =>
     currency: c,
     maximumFractionDigits: c === 'LBP' ? 0 : 2,
   }).format(n)
-function nextDueDate(date: string, recurrence: BillRecurrence) {
-  if (recurrence === 'once') return date
-  const [year, month, day] = date.split('-').map(Number)
-  const d = new Date(year, month - 1, day, 12)
-  if (recurrence === 'monthly') d.setMonth(d.getMonth() + 1)
-  else d.setFullYear(d.getFullYear() + 1)
-  return localDateString(d)
-}
-function isPayable(bill: Bill) {
-  if (!bill.lastPaidDate) return true
-  if (bill.recurrence === 'once') return false
-  return today() >= bill.dueDate
-}
-
 export default function BillsManager({ data, setData }: Props) {
   const [form, setForm] = useState<BillForm | null>(null)
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'overdue'>('all')
@@ -54,6 +42,11 @@ export default function BillsManager({ data, setData }: Props) {
   const [deleting, setDeleting] = useState(false)
   const [skipping, setSkipping] = useState(false)
   const payingBills = useRef(new Set<string>())
+  // Purely visual: which bill was just paid (for the animation) and the confirmation card.
+  const [justPaidId, setJustPaidId] = useState<string | null>(null)
+  const [celebration, setCelebration] = useState<Celebration | null>(null)
+  const justPaidTimer = useRef<number>()
+  useEffect(() => () => window.clearTimeout(justPaidTimer.current), [])
   const sorted = useMemo(
     () => [...data.bills].sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
     [data.bills],
@@ -176,6 +169,19 @@ export default function BillsManager({ data, setData }: Props) {
       }
       const next = await localRepository.payBill(tx, updatedBill)
       setData(next)
+      setJustPaidId(bill.id)
+      window.clearTimeout(justPaidTimer.current)
+      justPaidTimer.current = window.setTimeout(() => setJustPaidId(null), 1600)
+      setCelebration({
+        id: Date.now(),
+        title: 'Bill paid',
+        detail:
+          bill.recurrence === 'once'
+            ? `−${money(bill.amount, wallet.currency)} · ${bill.name}`
+            : `−${money(bill.amount, wallet.currency)} · next due ${new Date(
+                `${updatedBill.dueDate}T12:00:00`,
+              ).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
+      })
     } finally {
       window.setTimeout(() => payingBills.current.delete(bill.id), 750)
     }
@@ -228,7 +234,7 @@ export default function BillsManager({ data, setData }: Props) {
                 paid = !payable
               return (
                 <article
-                  className={`billCard ${overdue ? 'overdue' : ''} ${paid ? 'paid' : ''}`}
+                  className={`billCard ${overdue ? 'overdue' : ''} ${paid ? 'paid' : ''} ${b.recurrence === 'once' ? 'once' : ''} ${justPaidId === b.id ? 'justPaid' : ''}`}
                   key={b.id}
                 >
                   <div className="billIcon">
@@ -246,11 +252,18 @@ export default function BillsManager({ data, setData }: Props) {
                               : 'billStatus'
                         }
                       >
-                        {paid ? 'Paid' : overdue ? 'Overdue' : 'Due'}{' '}
-                        {new Date(`${b.dueDate}T12:00:00`).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                        })}
+                        {(() => {
+                          const shortDate = (d: string) =>
+                            new Date(`${d}T12:00:00`).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                            })
+                          // A paid recurring bill has already moved on, so its date is the NEXT due date.
+                          if (paid && b.recurrence !== 'once') return `Paid · next ${shortDate(b.dueDate)}`
+                          // A paid one-time bill shows when it was actually paid.
+                          if (paid) return `Paid ${shortDate(b.lastPaidDate || b.dueDate)}`
+                          return `${overdue ? 'Overdue' : 'Due'} ${shortDate(b.dueDate)}`
+                        })()}
                       </span>
                     </div>
                     <strong>{money(b.amount, w?.currency || 'USD')}</strong>
@@ -264,6 +277,7 @@ export default function BillsManager({ data, setData }: Props) {
                     <button
                       className={`billPaid ${paid ? 'disabled' : ''}`}
                       onClick={() => markPaid(b)}
+                      aria-label={paid ? 'Paid' : `Mark ${b.name} paid`}
                       title={
                         paid
                           ? b.recurrence === 'once'
@@ -470,6 +484,13 @@ export default function BillsManager({ data, setData }: Props) {
             </div>
           </div>
         </div>
+      )}
+      {celebration && (
+        <SaveCelebration
+          key={celebration.id}
+          {...celebration}
+          onDone={() => setCelebration(null)}
+        />
       )}
     </>
   )

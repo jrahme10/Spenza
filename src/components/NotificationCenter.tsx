@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Bell, CalendarClock, CheckCheck, Trash2, X } from 'lucide-react'
 import { SpenzaData } from '../lib/db'
 
@@ -58,17 +59,94 @@ export function buildNotifications(data: SpenzaData): Notice[] {
   return notices.sort((a, b) => b.date.localeCompare(a.date))
 }
 
+// Remembered across remounts (the bell lives on Home, which unmounts on other tabs),
+// so switching tabs does not replay the animation.
+let lastUnread: number | undefined
+const TOASTED_KEY = 'spenza-toasted-notices'
+const readToasted = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(TOASTED_KEY) || '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+
 export function NotificationBell({ data, onClick }: { data: SpenzaData; onClick: () => void }) {
   const dismissed = new Set(data.notificationDismissedIds || []),
     read = new Set(data.notificationReadIds || [])
-  const unread = buildNotifications(data).filter(
+  const unreadNotices = buildNotifications(data).filter(
     (n) => !dismissed.has(n.id) && !read.has(n.id),
-  ).length
+  )
+  const unread = unreadNotices.length
+  const [ringing, setRinging] = useState(false)
+  const [toast, setToast] = useState<Notice | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const firstUnreadId = unreadNotices.find((n) => n.kind !== 'paid')?.id
+
+  // Ring and pop the badge when the unread count goes up.
+  useEffect(() => {
+    const grew = lastUnread === undefined ? unread > 0 : unread > lastUnread
+    lastUnread = unread
+    if (grew) setRinging(true)
+  }, [unread])
+
+  // Drop in a short reminder, once per new bill reminder, then let it leave on its own.
+  useEffect(() => {
+    if (!firstUnreadId) return
+    const toasted = readToasted()
+    if (toasted.includes(firstUnreadId)) return
+    const notice = unreadNotices.find((n) => n.id === firstUnreadId)
+    if (!notice) return
+    const show = window.setTimeout(() => {
+      // Remember it only once it is really shown, so it is never silently skipped.
+      try {
+        localStorage.setItem(TOASTED_KEY, JSON.stringify([...readToasted(), notice.id].slice(-50)))
+      } catch {
+        /* storage unavailable: show it anyway */
+      }
+      setLeaving(false)
+      setToast(notice)
+    }, 900)
+    const leave = window.setTimeout(() => setLeaving(true), 5200)
+    const hide = window.setTimeout(() => setToast(null), 5600)
+    return () => [show, leave, hide].forEach((t) => window.clearTimeout(t))
+    // unreadNotices is rebuilt each render; the id is what matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstUnreadId])
+
   return (
-    <button className="round notificationBell" aria-label="Notifications" onClick={onClick}>
-      <Bell size={18} />
-      {unread > 0 && <span>{unread > 9 ? '9+' : unread}</span>}
-    </button>
+    <>
+      <button
+        className={`round notificationBell${ringing ? ' spzRinging' : ''}`}
+        aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+        onClick={onClick}
+        onAnimationEnd={(e) => {
+          if (e.animationName === 'spzRing') setRinging(false)
+        }}
+      >
+        <Bell size={18} />
+        {unread > 0 && <span key={unread}>{unread > 9 ? '9+' : unread}</span>}
+      </button>
+      {toast && (
+        <button
+          type="button"
+          className={`spzNoticeToast ${toast.kind}${leaving ? ' leaving' : ''}`}
+          role="status"
+          aria-live="polite"
+          onClick={() => {
+            setToast(null)
+            onClick()
+          }}
+        >
+          <i aria-hidden="true">
+            <CalendarClock size={18} />
+          </i>
+          <b>{toast.title}</b>
+          <small>{toast.message}</small>
+        </button>
+      )}
+    </>
   )
 }
 

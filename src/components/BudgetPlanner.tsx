@@ -202,7 +202,12 @@ export default function BudgetPlanner({ wallets, transactions, categories, date,
                 const used = categorySpent(name)
                 const cpct = Math.min(100, (used / limit) * 100)
                 return (
-                  <div className="budgetCategory" key={name}>
+                  <div
+                    className={
+                      cpct >= 100 ? 'budgetCategory is-danger' : cpct >= 80 ? 'budgetCategory is-warning' : 'budgetCategory'
+                    }
+                    key={name}
+                  >
                     <div>
                       <span>{name}</span>
                       <small>

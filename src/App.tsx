@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
   BarChart3,
+  ScanLine,
   Bell,
   CalendarClock,
   Search,
@@ -38,7 +39,15 @@ import TransactionCalendar from './components/TransactionCalendar'
 import BudgetPlanner from './components/BudgetPlanner'
 import FloatingSpenzaChat, { type ChatTransactionDraft } from './components/FloatingSpenzaChat'
 import TransactionCategoryPicker from './components/TransactionCategoryPicker'
+import CountUp from './components/CountUp'
+import SwipeRow from './components/SwipeRow'
+import SaveCelebration, { type Celebration } from './components/SaveCelebration'
+import InsightsSpendingChart, {
+  type SpendingCategory,
+  type SpendingTrendBucket,
+} from './components/InsightsSpendingChart'
 import {
+  Bill,
   Currency,
   defaultData,
   loadData,
@@ -50,6 +59,8 @@ import {
   Wallet,
 } from './lib/db'
 import { localRepository } from './lib/repository'
+import { isPayable, nextDueDate } from './lib/billSchedule'
+import { deterministicUuid, localDateString } from './lib/localDate'
 import { syncManager } from './lib/syncManager'
 
 const money = (n: number, c: Currency | 'USD' = 'USD') =>
@@ -74,7 +85,48 @@ type WalletForm = {
   originalCurrency?: Currency
 }
 type ReceiptSource = { amount: number; currency?: Currency }
-type InsightPeriod = 'daily' | 'monthly' | 'yearly'
+type InsightPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly'
+// Calendar-date helpers for Insights. Weeks start on Monday.
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const atNoon = (iso: string) => new Date(`${iso}T12:00:00`)
+const daysInMonth = (year: number, month0: number) => new Date(year, month0 + 1, 0).getDate()
+function shiftDateBy(iso: string, period: InsightPeriod, direction: number): string {
+  const d = atNoon(iso)
+  const day = d.getDate()
+  if (period === 'daily') d.setDate(day + direction)
+  else if (period === 'weekly') d.setDate(day + 7 * direction)
+  else if (period === 'monthly') {
+    d.setDate(1)
+    d.setMonth(d.getMonth() + direction)
+    d.setDate(Math.min(day, daysInMonth(d.getFullYear(), d.getMonth())))
+  } else {
+    const month = d.getMonth()
+    d.setDate(1)
+    d.setFullYear(d.getFullYear() + direction)
+    d.setMonth(month)
+    d.setDate(Math.min(day, daysInMonth(d.getFullYear(), d.getMonth())))
+  }
+  return ymd(d)
+}
+function periodBounds(period: InsightPeriod, iso: string): { start: string; end: string } {
+  const d = atNoon(iso)
+  if (period === 'daily') return { start: iso, end: iso }
+  if (period === 'weekly') {
+    const start = new Date(d)
+    start.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+    const end = new Date(start)
+    end.setDate(start.getDate() + 6)
+    return { start: ymd(start), end: ymd(end) }
+  }
+  if (period === 'monthly') {
+    const y = d.getFullYear(), m = d.getMonth()
+    const mm = String(m + 1).padStart(2, '0')
+    return { start: `${y}-${mm}-01`, end: `${y}-${mm}-${String(daysInMonth(y, m)).padStart(2, '0')}` }
+  }
+  const y = d.getFullYear()
+  return { start: `${y}-01-01`, end: `${y}-12-31` }
+}
 type HomePeriod = InsightPeriod | 'custom'
 const palette = ['#22d3ae', '#7650ea', '#2d94ee', '#17a9a5', '#a150e3']
 
@@ -102,8 +154,7 @@ export default function App() {
   )
   const [insightPeriod, setInsightPeriod] = useState<InsightPeriod>(() => {
     const v = localStorage.getItem('spenza-insight-period') as InsightPeriod | null
-    if (v === 'yearly') return 'monthly'
-    return v === 'daily' || v === 'monthly' ? v : 'daily'
+    return v === 'weekly' || v === 'monthly' || v === 'yearly' ? v : 'daily'
   })
   const [insightDate, setInsightDate] = useState(
     () => localStorage.getItem('spenza-insight-date') || today(),
@@ -124,6 +175,8 @@ export default function App() {
   )
   const [rateInput, setRateInput] = useState(String(defaultData.usdToLbpRate || 89500))
   const [open, setOpen] = useState(false)
+  const [celebration, setCelebration] = useState<Celebration | null>(null)
+  const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [dialogBusy, setDialogBusy] = useState(false)
@@ -494,6 +547,15 @@ export default function App() {
     setData(next)
     setOpen(false)
     resetForm()
+    const savedCurrency = data.wallets.find((w) => w.id === tx.walletId)?.currency || 'USD'
+    const sign = tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''
+    const kindLabel = tx.type === 'expense' ? 'Expense' : tx.type === 'income' ? 'Income' : 'Transfer'
+    setCelebration({
+      id: Date.now(),
+      title: editing ? 'Changes saved' : `${kindLabel} saved`,
+      detail: `${sign}${money(tx.amount, savedCurrency)} · ${tx.type === 'transfer' ? 'Transfer' : tx.title}`,
+      choices: !editing,
+    })
   }
   const remove = (id: string) => {
     const tx = data.transactions.find((t) => t.id === id)
@@ -655,53 +717,63 @@ export default function App() {
   const openAllActivity = () => {
     setTab('Home')
   }
-  const inInsightPeriod = (txDate: string) => {
-    if (insightPeriod === 'daily') return txDate === insightDate
-    if (insightPeriod === 'monthly') return txDate.slice(0, 7) === insightDate.slice(0, 7)
-    return txDate.slice(0, 4) === insightDate.slice(0, 4)
-  }
-  const shiftInsightPeriod = (direction: number) => {
-    const d = new Date(`${insightDate}T12:00:00`)
-    const day = d.getDate()
-    if (insightPeriod === 'daily') {
-      d.setDate(day + direction)
-    } else if (insightPeriod === 'monthly') {
-      d.setDate(1)
-      d.setMonth(d.getMonth() + direction)
-      d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
-    } else {
-      const month = d.getMonth()
-      d.setDate(1)
-      d.setFullYear(d.getFullYear() + direction)
-      d.setMonth(month)
-      d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
-    }
-    setInsightDate(d.toISOString().slice(0, 10))
-  }
+  const insightBounds = periodBounds(insightPeriod, insightDate)
+  const inInsightPeriod = (txDate: string) =>
+    txDate >= insightBounds.start && txDate <= insightBounds.end
+  const shiftInsightPeriod = (direction: number) =>
+    setInsightDate(shiftDateBy(insightDate, insightPeriod, direction))
   const inActivityPeriod = (txDate: string) =>
     activityPeriod === 'daily' || activityPeriod === 'custom' ? txDate === activityDate : true
-  const TxRow = ({ t, recent = false }: { t: Transaction; recent?: boolean }) => {
+  // Called as a plain function (not <TxRow />) so rows keep their identity between renders;
+  // otherwise every app update would rebuild every row and reset swipe state.
+  // A stable colour per category, so the same category always looks the same.
+  const categoryColor = (name: string) => {
+    const palette = ['#e8891c', '#2f6fe0', '#d9434e', '#7c4de0', '#14a37f', '#d6409f', '#8a6d3b', '#4a90a4']
+    if (/^salary|income/i.test(name)) return '#0a7d5f'
+    let hash = 0
+    for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+    return palette[hash % palette.length]
+  }
+  const renderTxRow = (t: Transaction, recent = false, hint = false) => {
     const w = data.wallets.find((x) => x.id === t.walletId)
     const sign = t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '−'
     const photos = t.noteImages?.length || 0
     const description =
       t.title && t.title !== t.category && t.title !== 'Transaction' ? t.title : ''
     return (
-      <div className={`tx ${t.type}`}>
-        <div className={`txIcon ${t.type}`}>
-          {t.type === 'income' ? (
-            <ArrowDownLeft />
-          ) : t.type === 'transfer' ? (
-            <ArrowLeftRight />
-          ) : (
-            <ArrowUpRight />
-          )}
-        </div>
+      <SwipeRow
+        key={t.id}
+        className={`tx ${t.type}`}
+        hint={hint}
+        actions={[
+          { label: 'Edit', tone: 'edit', icon: <Pencil />, onClick: () => edit(t) },
+          { label: 'Delete', tone: 'delete', icon: <Trash2 />, onClick: () => remove(t.id) },
+        ]}
+      >
+        {recent ? (
+          <div
+            className="txIcon txLetter"
+            style={{ ['--c' as string]: categoryColor(t.category) }}
+            aria-hidden="true"
+          >
+            {(t.category || t.title || '?').charAt(0).toUpperCase()}
+          </div>
+        ) : (
+          <div className={`txIcon ${t.type}`}>
+            {t.type === 'income' ? (
+              <ArrowDownLeft />
+            ) : t.type === 'transfer' ? (
+              <ArrowLeftRight />
+            ) : (
+              <ArrowUpRight />
+            )}
+          </div>
+        )}
         <div className="txMain">
-          <b>{recent ? t.category : t.title}</b>
+          <b>{recent ? description || t.category : t.title}</b>
           <span>
             {recent ? (
-              `${w?.name || 'No wallet'}${description ? ` - ${description}` : ''}`
+              `${t.type === 'transfer' ? 'Transfer' : t.category} · ${w?.name || 'No wallet'}`
             ) : (
               <>
                 {t.note ? `${t.note} · ` : ''}
@@ -716,17 +788,17 @@ export default function App() {
             {sign}
             {money(t.amount, w?.currency || 'USD')}
           </strong>
-          <small>{t.date}</small>
+          <small>
+            {recent && t.createdAt && t.date === localDateString()
+              ? new Date(t.createdAt).toLocaleTimeString('en-US', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: false,
+                })
+              : t.date}
+          </small>
         </div>
-        <div className="txActions">
-          <button onClick={() => edit(t)}>
-            <Pencil />
-          </button>
-          <button onClick={() => remove(t.id)}>
-            <Trash2 />
-          </button>
-        </div>
-      </div>
+      </SwipeRow>
     )
   }
   const selectedWallet = data.wallets.find((w) => w.id === walletId)
@@ -810,15 +882,108 @@ export default function App() {
   const insightTransfers = insightTransactions
     .filter((t) => t.type === 'transfer')
     .reduce((sum, t) => sum + insightAmount(t), 0)
+  const insightCategoryTotals: SpendingCategory[] = (() => {
+    const rows = data.categories
+      .map((c) => ({
+        name: c,
+        value: insightTransactions
+          .filter((t) => t.type === 'expense' && t.category === c)
+          .reduce((sum, t) => sum + insightAmount(t), 0),
+      }))
+      .filter((c) => c.value > 0)
+      .sort((a, b) => b.value - a.value)
+    // Spending in categories that are no longer in the list still counts in the total.
+    const listed = rows.reduce((sum, c) => sum + c.value, 0)
+    const rest = insightExpenses - listed
+    if (rest > 0.005) {
+      const existing = rows.find((c) => c.name === 'Uncategorized')
+      if (existing) existing.value += rest
+      else rows.push({ name: 'Uncategorized', value: rest })
+    }
+    return rows
+  })()
+  const insightTrend: SpendingTrendBucket[] = (() => {
+    const count = insightPeriod === 'daily' ? 7 : insightPeriod === 'weekly' ? 7 : insightPeriod === 'monthly' ? 6 : 5
+    const buckets: { label: string; start: string; end: string }[] = []
+    for (let i = count - 1; i >= 0; i--) {
+      const iso = shiftDateBy(insightDate, insightPeriod, -i)
+      const b = periodBounds(insightPeriod, iso)
+      const d = atNoon(iso)
+      const label =
+        insightPeriod === 'daily'
+          ? d.toLocaleDateString('en-US', { weekday: 'short' })
+          : insightPeriod === 'weekly'
+            ? atNoon(b.start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+            : insightPeriod === 'monthly'
+              ? d.toLocaleDateString('en-US', { month: 'short' })
+              : String(d.getFullYear())
+      buckets.push({ label, start: b.start, end: b.end })
+    }
+    return buckets.map((b, i) => {
+      const byCategory: Record<string, number> = {}
+      let total = 0
+      for (const t of data.transactions) {
+        if (t.type !== 'expense' || t.date < b.start || t.date > b.end) continue
+        if (!insightAllAccounts && t.walletId !== insightWalletId) continue
+        if (insightCategory !== 'all' && t.category !== insightCategory) continue
+        const value = insightAmount(t)
+        total += value
+        const name = data.categories.includes(t.category) ? t.category : 'Uncategorized'
+        byCategory[name] = (byCategory[name] || 0) + value
+      }
+      return { label: b.label, total, byCategory, current: i === buckets.length - 1 }
+    })
+  })()
+  const insightTrendTitle =
+    insightPeriod === 'daily'
+      ? 'Last 7 days'
+      : insightPeriod === 'weekly'
+        ? 'Last 7 weeks'
+        : insightPeriod === 'monthly'
+          ? 'Last 6 months'
+          : 'Last 5 years'
   const insightPeriodLabel =
     insightPeriod === 'daily'
       ? insightDate
-      : insightPeriod === 'monthly'
-        ? new Date(`${insightDate.slice(0, 7)}-01T00:00:00`).toLocaleDateString('en-US', {
-            month: 'long',
-            year: 'numeric',
-          })
-        : insightDate.slice(0, 4)
+      : insightPeriod === 'weekly'
+        ? `${atNoon(insightBounds.start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${atNoon(insightBounds.end).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+        : insightPeriod === 'monthly'
+          ? new Date(`${insightDate.slice(0, 7)}-01T00:00:00`).toLocaleDateString('en-US', {
+              month: 'long',
+              year: 'numeric',
+            })
+          : insightDate.slice(0, 4)
+  // Compare with the previous period, and work out an average per day for this one.
+  const sumInsightExpensesIn = (start: string, end: string) =>
+    data.transactions
+      .filter(
+        (t) =>
+          t.type === 'expense' &&
+          t.date >= start &&
+          t.date <= end &&
+          (insightAllAccounts || t.walletId === insightWalletId) &&
+          (insightCategory === 'all' || t.category === insightCategory),
+      )
+      .reduce((sum, t) => sum + insightAmount(t), 0)
+  const insightPrevBounds = periodBounds(insightPeriod, shiftDateBy(insightDate, insightPeriod, -1))
+  const insightPrevExpenses = sumInsightExpensesIn(insightPrevBounds.start, insightPrevBounds.end)
+  const insightChangePct =
+    insightPrevExpenses > 0
+      ? Math.round(((insightExpenses - insightPrevExpenses) / insightPrevExpenses) * 100)
+      : null
+  const insightPrevWord = {
+    daily: 'yesterday',
+    weekly: 'last week',
+    monthly: 'last month',
+    yearly: 'last year',
+  }[insightPeriod]
+  const insightDays = (() => {
+    const todayIso = today()
+    const end = todayIso < insightBounds.end ? todayIso : insightBounds.end
+    if (end <= insightBounds.start) return 1
+    return Math.round((atNoon(end).getTime() - atNoon(insightBounds.start).getTime()) / 86400000) + 1
+  })()
+  const insightAvgPerDay = insightExpenses / Math.max(1, insightDays)
   const conversionLabel =
     receiptSource?.currency && selectedWallet && receiptSource.currency !== selectedWallet.currency
       ? `${money(receiptSource.amount, receiptSource.currency)} → ${money(Number(amount) || 0, selectedWallet.currency)} at 1 USD = ${rate.toLocaleString()} LBP`
@@ -904,6 +1069,93 @@ export default function App() {
     .filter((t) => t.type === 'transfer' && t.toWalletId === homeWallet?.id)
     .reduce((s, t) => s + (t.exchangeRate ? t.amount * t.exchangeRate : t.amount), 0)
   const homeNet = homeIncome - homeExpense - homeTransferOut + homeTransferIn
+  // Spending change against the previous month (daily view) or year (monthly view).
+  const homeSpentChange = (() => {
+    if (!homeWallet || homePeriod === 'custom') return null
+    const prev = new Date(`${homeDate}T12:00:00`)
+    if (homePeriod === 'daily') prev.setMonth(prev.getMonth() - 1)
+    else prev.setFullYear(prev.getFullYear() - 1)
+    const key = prev.toISOString().slice(0, homePeriod === 'daily' ? 7 : 4)
+    const prevSpent = data.transactions
+      .filter(
+        (t) =>
+          t.type === 'expense' &&
+          t.walletId === homeWallet.id &&
+          t.date.slice(0, key.length) === key,
+      )
+      .reduce((sum, t) => sum + t.amount, 0)
+    if (prevSpent <= 0) return null
+    return Math.round(((homeExpense - prevSpent) / prevSpent) * 100)
+  })()
+  const homeSpentChangeWord = homePeriod === 'daily' ? 'last month' : 'last year'
+  // Bills that are due today or overdue and not yet paid.
+  const homeDueBill = (() => {
+    const now = today()
+    return (
+      data.bills.find(
+        (b) =>
+          b.dueDate <= now &&
+          (!b.lastPaidDate || (b.recurrence !== 'once' && now >= b.dueDate)),
+      ) || null
+    )
+  })()
+  const homeDueBillCurrency = homeDueBill
+    ? data.wallets.find((w) => w.id === homeDueBill.walletId)?.currency || 'USD'
+    : 'USD'
+  const homeTodayLabel = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  })
+  const payingHomeBill = useRef(false)
+  // Mark a bill paid straight from Home. Same rules and records as the Bills tab.
+  const markHomeBillPaid = async (bill: Bill) => {
+    if (payingHomeBill.current || !isPayable(bill)) return
+    const wallet = data.wallets.find((w) => w.id === bill.walletId)
+    if (!wallet) return
+    payingHomeBill.current = true
+    try {
+      const paidDate = localDateString()
+      const now = new Date().toISOString()
+      const paymentId = await deterministicUuid(`spenza:bill-payment:${bill.id}:${bill.dueDate}`)
+      const tx: Transaction = {
+        id: paymentId,
+        type: 'expense',
+        title: bill.name,
+        category: bill.category,
+        amount: bill.amount,
+        walletId: bill.walletId,
+        date: paidDate,
+        note: bill.note ? `${bill.note} · Paid from Bills` : 'Paid from Bills',
+        createdAt: now,
+        updatedAt: now,
+      }
+      const updatedBill: Bill = {
+        ...bill,
+        lastPaidDate: paidDate,
+        dueDate: bill.recurrence === 'once' ? bill.dueDate : nextDueDate(bill.dueDate, bill.recurrence),
+        updatedAt: now,
+      }
+      const next = await localRepository.payBill(tx, updatedBill)
+      setData(next)
+      setCelebration({
+        id: Date.now(),
+        title: 'Bill paid',
+        detail:
+          bill.recurrence === 'once'
+            ? `−${money(bill.amount, wallet.currency)} · ${bill.name}`
+            : `−${money(bill.amount, wallet.currency)} · next due ${new Date(
+                `${updatedBill.dueDate}T12:00:00`,
+              ).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
+      })
+    } finally {
+      payingHomeBill.current = false
+    }
+  }
+  const openQuickAdd = (kind: 'expense' | 'income' | 'transfer' | 'scan') => {
+    showAdd()
+    setType(kind === 'scan' ? 'expense' : kind)
+  }
   const homeAvailableIncome = homeWallet
     ? data.transactions
         .filter((t) => t.type === 'income' && t.walletId === homeWallet.id)
@@ -968,7 +1220,7 @@ export default function App() {
     items
       .slice()
       .sort(newestTransactionFirst)
-      .map((t) => <TxRow t={t} key={t.id} />)
+      .map((t) => renderTxRow(t))
   const renderMonthlyGroups = () =>
     Object.entries(activityMonthGroups)
       .sort(([a], [b]) => b.localeCompare(a))
@@ -1058,7 +1310,29 @@ export default function App() {
     return (
       <div className="shell">
         <main className="phone reference-layout">
-          <div className="empty">Loading Spenza…</div>
+          <div className="spzSkeleton" role="status" aria-label="Loading Spenza">
+            <div className="spzSkHead">
+              <i className="spzSk" style={{ width: '46%', height: 22 }} />
+              <i className="spzSk round" />
+            </div>
+            <i className="spzSk" style={{ height: 52, borderRadius: 16 }} />
+            <i className="spzSk card" />
+            <div className="spzSkStats">
+              <i className="spzSk" />
+              <i className="spzSk" />
+              <i className="spzSk" />
+            </div>
+            {[0, 1, 2, 3, 4].map((n) => (
+              <div className="spzSkRow" key={n}>
+                <i className="spzSk icon" />
+                <div>
+                  <i className="spzSk" style={{ width: '55%' }} />
+                  <i className="spzSk" style={{ width: '35%', height: 10 }} />
+                </div>
+                <i className="spzSk" style={{ width: 58 }} />
+              </div>
+            ))}
+          </div>
         </main>
       </div>
     )
@@ -1067,9 +1341,9 @@ export default function App() {
       <main className="phone reference-layout">
         {tab === 'Home' && (
           <section className="homeScreen">
-            <header className="refHeader">
+            <header className="refHeader spzHomeHeader">
               <div>
-                <span className="eyebrow">SPENZA</span>
+                <small className="spzHomeDate">{homeTodayLabel}</small>
                 <h1>Good Morning! 👋</h1>
               </div>
               <div className="homeHeaderActions">
@@ -1077,60 +1351,72 @@ export default function App() {
               </div>
             </header>
             {data.wallets.length ? (
-              <div className="insightSelectors homeAccountSelector compactHomeAccount">
-                <label>
-                  Account
-                  <select
-                    value={homeWallet?.id || ''}
-                    onChange={(e) => {
-                      setHomeWalletId(e.target.value)
-                      setHomeRecentLimit(12)
-                    }}
-                  >
-                    {data.wallets.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({w.currency})
-                      </option>
-                    ))}
-                  </select>
+              <div className="spzAccountRow">
+                <label className="spzAccountPick">
+                  <span className="spzAvatar" aria-hidden="true">
+                    {(homeWallet?.name || 'Account')
+                      .split(' ')
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((w) => w[0])
+                      .join('')
+                      .toUpperCase()}
+                  </span>
+                  <span className="spzAccountText">
+                    <select
+                      value={homeWallet?.id || ''}
+                      aria-label="Account"
+                      onChange={(e) => {
+                        setHomeWalletId(e.target.value)
+                        setHomeRecentLimit(12)
+                      }}
+                    >
+                      {data.wallets.map((w) => (
+                        <option key={w.id} value={w.id} title={w.currency}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
                 </label>
-                <button
-                  className="homeAccountsIcon"
-                  aria-label="Open accounts"
-                  title="Accounts"
-                  onClick={() => setTab('Wallets')}
-                >
-                  <WalletCards />
-                </button>
-                <div className="filters refFilters periodFilters homePeriodFilters">
+                <div className="spzSegment" role="group" aria-label="Choose view">
                   <button
+                    type="button"
                     className={homePeriod === 'daily' ? 'selected' : ''}
                     onClick={() => {
                       setHomePeriod('daily')
                       setHomeRecentLimit(12)
                     }}
                   >
-                    <CalendarDays size={15} />
-                    <span>Daily</span>
+                    Day
                   </button>
                   <button
+                    type="button"
                     className={homePeriod === 'monthly' ? 'selected' : ''}
                     onClick={() => {
                       setHomePeriod('monthly')
                       setHomeRecentLimit(12)
                     }}
                   >
-                    <CalendarRange size={15} />
-                    <span>Monthly</span>
+                    Month
                   </button>
                   <button
-                    className={`calendarFilterButton ${homePeriod === 'custom' ? 'selected' : ''}`}
+                    type="button"
+                    className={homePeriod === 'custom' ? 'selected' : ''}
                     onClick={() => setHomeCalendarOpen(true)}
+                    aria-label="Calendar"
                   >
                     <CalendarClock size={15} />
-                    <span>Calendar</span>
                   </button>
                 </div>
+                <button
+                  className="homeAccountsIcon spzWalletsIcon"
+                  aria-label="Open accounts"
+                  title="Accounts"
+                  onClick={() => setTab('Wallets')}
+                >
+                  <WalletCards />
+                </button>
               </div>
             ) : (
               <button type="button" className="homeEmptyWalletCta" onClick={addWallet}>
@@ -1143,49 +1429,112 @@ export default function App() {
                 </span>
               </button>
             )}
-            <section className="monthCard">
-              <button onClick={() => shiftHomePeriod(-1)} aria-label="Previous period">
-                <ChevronLeft />
-              </button>
-              <div>
-                <b>{homePeriodLabel}</b>
+            <section className="spzHero" aria-label="Net for this period">
+              <div className="spzHeroTop">
+                <button onClick={() => shiftHomePeriod(-1)} aria-label="Previous period">
+                  <ChevronLeft />
+                </button>
                 <span>
-                  {homeWallet
-                    ? `${homeWallet.name} · ${homePeriod === 'custom' ? 'calendar' : homePeriod} net`
-                    : `${homePeriod} overview`}
+                  Net · {homePeriodLabel}
                 </span>
-                <strong>{homeWallet ? money(homeNet, homeWallet.currency) : '—'}</strong>
+                <button onClick={() => shiftHomePeriod(1)} aria-label="Next period">
+                  <ChevronRight />
+                </button>
               </div>
-              <button onClick={() => shiftHomePeriod(1)} aria-label="Next period">
-                <ChevronRight />
-              </button>
+              <div className="spzHeroAmount">
+                <strong>
+                  {homeWallet ? (
+                    <CountUp value={homeNet} format={(n) => money(n, homeWallet.currency)} />
+                  ) : (
+                    '—'
+                  )}
+                </strong>
+                {homeSpentChange !== null && (
+                  <em className={`spzHomeChange ${homeSpentChange > 0 ? 'up' : 'down'}`}>
+                    {homeSpentChange > 0 ? '+' : '−'}
+                    {Math.abs(homeSpentChange)}% vs {homeSpentChangeWord}
+                  </em>
+                )}
+              </div>
+              {homeWallet && homeIncome > 0 && (
+                <div
+                  className="spzFlow spzFlowHero"
+                  role="img"
+                  aria-label={`Spent ${money(homeExpense, homeWallet.currency)} of ${money(homeIncome, homeWallet.currency)} income`}
+                >
+                  <div className="spzFlowBar">
+                    <i className="spent" style={{ flexGrow: Math.min(homeExpense, homeIncome) }} />
+                    <i className="left" style={{ flexGrow: Math.max(homeIncome - homeExpense, 0) }} />
+                  </div>
+                </div>
+              )}
+              <div className="spzHeroStats">
+                <div>
+                  <span>Income</span>
+                  <strong className="income">
+                    {homeWallet ? (
+                      <CountUp value={homeIncome} format={(n) => money(n, homeWallet.currency)} />
+                    ) : (
+                      '—'
+                    )}
+                  </strong>
+                </div>
+                <div>
+                  <span>Spent</span>
+                  <strong className="spent">
+                    {homeWallet ? (
+                      <CountUp value={homeExpense} format={(n) => money(n, homeWallet.currency)} />
+                    ) : (
+                      '—'
+                    )}
+                  </strong>
+                </div>
+              </div>
             </section>
+            {homeWallet && (
+              <div className="spzQuickCard">
+                <div className="spzQuickRow" role="group" aria-label="Quick add">
+                  {(
+                    [
+                      { kind: 'expense', label: 'Expense', icon: <ArrowUpRight size={20} /> },
+                      { kind: 'income', label: 'Income', icon: <ArrowDownLeft size={20} /> },
+                      { kind: 'transfer', label: 'Transfer', icon: <ArrowLeftRight size={20} /> },
+                      { kind: 'scan', label: 'Scan', icon: <ScanLine size={20} /> },
+                    ] as const
+                  ).map((q) => (
+                    <button
+                      type="button"
+                      key={q.kind}
+                      className={`spzQuick ${q.kind}`}
+                      onClick={() => openQuickAdd(q.kind)}
+                    >
+                      <span aria-hidden="true">{q.icon}</span>
+                      <small>{q.label}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {homeDueBill && (
+              <div className={`spzBillBanner${homeDueBill.dueDate < today() ? ' overdue' : ''}`}>
+                <CalendarClock size={18} aria-hidden="true" />
+                <div>
+                  <b>
+                    {homeDueBill.name} · {money(homeDueBill.amount, homeDueBillCurrency)}
+                  </b>
+                  <small>{homeDueBill.dueDate < today() ? 'Overdue' : 'Due today'}</small>
+                </div>
+                <button type="button" onClick={() => markHomeBillPaid(homeDueBill)}>
+                  Mark paid
+                </button>
+              </div>
+            )}
             <HomeSmartInsight
               wallets={data.wallets}
               transactions={data.transactions}
               date={homeDate}
               rate={rate}
             />
-            <div className="activitySummary homeCashflowSummary">
-              <article>
-                <span>Income</span>
-                <strong style={{ color: '#4aa8ff' }}>
-                  {homeWallet ? money(homeIncome, homeWallet.currency) : '—'}
-                </strong>
-              </article>
-              <article>
-                <span>Exp.</span>
-                <strong style={{ color: '#ff5f68' }}>
-                  {homeWallet ? money(homeExpense, homeWallet.currency) : '—'}
-                </strong>
-              </article>
-              <article>
-                <span>Total</span>
-                <strong>
-                  {homeWallet ? money(homeIncome - homeExpense, homeWallet.currency) : '—'}
-                </strong>
-              </article>
-            </div>
             <section className="activity homeActivity">
               <div className="refSectionHead">
                 <h2>Recent Transactions</h2>
@@ -1221,27 +1570,31 @@ export default function App() {
                             <section className="homeDayGroup" key={day}>
                               <div className="homeDayHeader">
                                 <span>
-                                  {new Date(day + 'T12:00:00').toLocaleDateString('en-US', {
-                                    weekday: 'short',
-                                    month: 'short',
-                                    day: 'numeric',
-                                  })}
+                                  {day === localDateString()
+                                    ? 'Today'
+                                    : day === localDateString(new Date(Date.now() - 86400000))
+                                      ? 'Yesterday'
+                                      : new Date(day + 'T12:00:00').toLocaleDateString('en-US', {
+                                          weekday: 'short',
+                                          month: 'short',
+                                          day: 'numeric',
+                                        })}
                                 </span>
                                 {homeWallet && (
                                   <strong className={dayTotal >= 0 ? 'positive' : 'negative'}>
-                                    Total {money(dayTotal, homeWallet.currency)}
+                                    {money(dayTotal, homeWallet.currency)}
                                   </strong>
                                 )}
                               </div>
                               {items.map((t) => (
-                                <TxRow t={t} recent key={t.id} />
+                                renderTxRow(t, true, t.id === homePeriodTx[0]?.id)
                               ))}
                             </section>
                           )
                         })
                     : homePeriodTx
                         .slice(0, homeRecentLimit)
-                        .map((t) => <TxRow t={t} recent key={t.id} />)}
+                        .map((t) => renderTxRow(t, true, t.id === homePeriodTx[0]?.id))}
                 </>
               ) : (
                 <div className="empty compact">No transactions for this account and period.</div>
@@ -1310,13 +1663,13 @@ export default function App() {
             {data.wallets.length ? (
               <>
                 <div className="filters refFilters periodFilters">
-                  {(['daily', 'monthly'] as InsightPeriod[]).map((p) => (
+                  {(['daily', 'weekly', 'monthly', 'yearly'] as InsightPeriod[]).map((p) => (
                     <button
                       key={p}
                       className={insightPeriod === p ? 'selected' : ''}
                       onClick={() => setInsightPeriod(p)}
                     >
-                      {p === 'daily' ? 'Daily' : 'Monthly'}
+                      {{ daily: 'Day', weekly: 'Week', monthly: 'Month', yearly: 'Year' }[p]}
                     </button>
                   ))}
                   <button
@@ -1385,31 +1738,37 @@ export default function App() {
                       <div className="refSectionHead compact">
                         <h2>Expenses by Category</h2>
                       </div>
-                      {data.categories.map((c) => {
-                        const value = data.transactions
-                          .filter(
-                            (t) =>
-                              t.type === 'expense' &&
-                              (insightAllAccounts || t.walletId === insightWallet?.id) &&
-                              inInsightPeriod(t.date) &&
-                              t.category === c &&
-                              (insightCategory === 'all' || c === insightCategory),
-                          )
-                          .reduce((sum, t) => sum + insightAmount(t), 0)
-                        if (!value) return null
-                        const pct = insightExpenses
-                          ? Math.min(100, (value / insightExpenses) * 100)
-                          : 0
-                        return (
-                          <div className="categoryRow" key={c}>
-                            <span>{c}</span>
-                            <div>
-                              <i style={{ width: `${pct}%` }} />
-                            </div>
-                            <b>{money(value, insightCurrency)}</b>
-                          </div>
-                        )
-                      })}
+                      {insightExpenses > 0 && (
+                        <div className="spzInsightMeta">
+                          <span
+                            className={
+                              insightChangePct === null
+                                ? ''
+                                : insightChangePct > 0
+                                  ? 'up'
+                                  : 'down'
+                            }
+                          >
+                            {insightChangePct === null
+                              ? `No spending ${insightPrevWord}`
+                              : `${insightChangePct > 0 ? '+' : '−'}${Math.abs(insightChangePct)}% vs ${insightPrevWord}`}
+                          </span>
+                          {insightPeriod !== 'daily' && (
+                            <span>
+                              avg {money(insightAvgPerDay, insightCurrency)} / day
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {insightExpenses > 0 && (
+                        <InsightsSpendingChart
+                          categories={insightCategoryTotals}
+                          total={insightExpenses}
+                          format={(n) => money(n, insightCurrency)}
+                          trend={insightTrend}
+                          trendTitle={insightTrendTitle}
+                        />
+                      )}
                       {!insightExpenses && (
                         <div className="empty compact">No expense data for this period.</div>
                       )}
@@ -1557,6 +1916,17 @@ export default function App() {
           ))}
         </nav>
         <FloatingSpenzaChat wallet={homeWallet || insightWallet} wallets={data.wallets} transactions={data.transactions} date={today()} categories={data.categories} onReviewTransaction={applyChatTransaction} />
+        {celebration && (
+          <SaveCelebration
+            key={celebration.id}
+            {...celebration}
+            onDone={() => setCelebration(null)}
+            onAddAnother={() => {
+              setCelebration(null)
+              showAdd()
+            }}
+          />
+        )}
         {open && (
           <div className="overlay" onClick={() => setOpen(false)}>
             <div className="sheet refSheet" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
@@ -1569,7 +1939,7 @@ export default function App() {
                   <X />
                 </button>
               </div>
-              <div className="typeTabs refTypeTabs">
+              <div className="typeTabs refTypeTabs" data-type={type}>
                 {(['expense', 'income', 'transfer'] as TransactionType[]).map((v) => (
                   <button
                     className={type === v ? 'selected' : ''}
@@ -1654,7 +2024,7 @@ export default function App() {
                   <small className="fieldHint">Saved in {selectedWallet.currency}</small>
                 )}
                 <input
-                  className="amountInput"
+                  className={`amountInput type-${type}`}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   type="number"
@@ -1721,8 +2091,19 @@ export default function App() {
                   }}
                 />
               </label>
-              <button className="primary" onClick={submit}>
-                {editing ? 'Save Changes' : 'Save Transaction'}
+              <button
+                className={`primary saveType-${type}`}
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true)
+                  try {
+                    await submit()
+                  } finally {
+                    setSaving(false)
+                  }
+                }}
+              >
+                {saving ? 'Saving…' : editing ? 'Save Changes' : 'Save Transaction'}
               </button>
             </div>
           </div>

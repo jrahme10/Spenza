@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronUp, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import './TransactionCategoryPicker.css'
 import './TransactionCategoryDelete.css'
@@ -44,6 +44,16 @@ export default function TransactionCategoryPicker({
   const [manageExpanded, setManageExpanded] = useState('')
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState<EditorState>(null)
+  const chipsRef = useRef<HTMLDivElement>(null)
+  // Keep the chosen category visible in the slider (scrolls only the slider itself).
+  useEffect(() => {
+    const row = chipsRef.current
+    if (!row) return
+    const active = row.querySelector<HTMLElement>('.categoryChip.selected')
+    if (!active) return
+    const target = active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2
+    row.scrollTo({ left: Math.max(0, target), behavior: 'smooth' })
+  }, [value])
   const parsed = useMemo(
     () => categories.map((raw) => ({ raw, ...splitCategory(raw) })),
     [categories],
@@ -148,8 +158,34 @@ export default function TransactionCategoryPicker({
         <input className="transactionCategoryInput" value="Transfer" readOnly disabled />
       </label>
     )
+  // Quick chips form a swipeable slider over every category; the chosen one is kept in view.
+  const chipParents = parents
   return (
     <>
+      <div
+        className="categoryChips"
+        role="group"
+        aria-label="Quick categories"
+        ref={chipsRef}
+      >
+        {chipParents.map((parent) => (
+          <button
+            type="button"
+            key={parent}
+            className={`categoryChip${selected.parent === parent ? ' selected' : ''}`}
+            aria-pressed={selected.parent === parent}
+            onClick={() => {
+              // A chip with subcategories opens the panel on that group; otherwise it picks straight away.
+              if (childrenFor(parent).length) {
+                setExpanded(parent)
+                setOpen(true)
+              } else finish(directFor(parent)?.raw || parent)
+            }}
+          >
+            {parent}
+          </button>
+        ))}
+      </div>
       <label className="transactionCategoryField">
         <span>Category</span>
         <div className="transactionCategoryInputRow">
