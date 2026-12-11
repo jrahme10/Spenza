@@ -351,10 +351,17 @@ export default function App() {
     setType('expense')
     setTitle('')
     setAmount('')
-    const lastCategory = localStorage.getItem('spenza-last-transaction-category') || ''
-    setCategory(
-      data.categories.find((item) => item === lastCategory) || data.categories[0] || 'Other',
-    )
+    const storedLastCategory = localStorage.getItem('spenza-last-transaction-category') || ''
+    const mostRecentTransactionCategory = [...data.transactions]
+      .filter((transaction) => transaction.type !== 'transfer' && data.categories.includes(transaction.category))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))[0]?.category || ''
+    const lastCategory =
+      data.categories.find((item) => item === storedLastCategory) ||
+      data.categories.find((item) => item === mostRecentTransactionCategory) ||
+      data.categories[0] ||
+      'Other'
+    setCategory(lastCategory)
+    if (lastCategory) localStorage.setItem('spenza-last-transaction-category', lastCategory)
     setWalletId(defaultWallet?.id || '')
     setToWalletId(
       data.wallets.find((w) => w.id !== defaultWallet?.id)?.id || defaultWallet?.id || '',
@@ -363,6 +370,10 @@ export default function App() {
     setNote('')
     setNoteImages([])
     setReceiptSource(null)
+  }
+  const selectCategory = (value: string) => {
+    setCategory(value)
+    if (value.trim()) localStorage.setItem('spenza-last-transaction-category', value)
   }
   const showAdd = () => {
     resetForm()
@@ -2051,7 +2062,7 @@ export default function App() {
                 categories={data.categories}
                 value={type === 'transfer' ? 'Transfer' : category}
                 disabled={type === 'transfer'}
-                onSelect={setCategory}
+                onSelect={selectCategory}
                 onAddCategory={addCategory}
                 onEditCategory={editCategory}
                 onDeleteCategory={deleteCategory}
