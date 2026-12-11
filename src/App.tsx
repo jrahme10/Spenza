@@ -351,7 +351,10 @@ export default function App() {
     setType('expense')
     setTitle('')
     setAmount('')
-    setCategory(data.categories[0] || 'Other')
+    const lastCategory = localStorage.getItem('spenza-last-transaction-category') || ''
+    setCategory(
+      data.categories.find((item) => item === lastCategory) || data.categories[0] || 'Other',
+    )
     setWalletId(defaultWallet?.id || '')
     setToWalletId(
       data.wallets.find((w) => w.id !== defaultWallet?.id)?.id || defaultWallet?.id || '',
@@ -547,6 +550,9 @@ export default function App() {
       updatedAt: now,
     }
     const next = await localRepository.upsertTransaction(tx)
+    if (type !== 'transfer' && data.categories.includes(category)) {
+      localStorage.setItem('spenza-last-transaction-category', category)
+    }
     setData(next)
     setOpen(false)
     resetForm()
