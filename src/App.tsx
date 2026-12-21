@@ -881,12 +881,16 @@ export default function App() {
   const activityNet = activityIncome - activityExpense
   const insightWallet = data.wallets.find((w) => w.id === insightWalletId)
   const insightAllAccounts = insightWalletId === 'all'
+  // Older/imported transactions may store category labels with different casing or whitespace.
+  const matchesInsightCategory = (transaction: Transaction) =>
+    insightCategory === 'all' ||
+    transaction.category.trim().toLocaleLowerCase() === insightCategory.trim().toLocaleLowerCase()
   const insightCurrency: Currency = insightAllAccounts ? 'USD' : insightWallet?.currency || 'USD'
   const insightTransactions = data.transactions.filter(
     (t) =>
       (insightAllAccounts || t.walletId === insightWalletId) &&
       inInsightPeriod(t.date) &&
-      (insightCategory === 'all' || t.category === insightCategory),
+      matchesInsightCategory(t),
   )
   const insightAmount = (t: Transaction) => {
     const sourceCurrency =
@@ -1005,7 +1009,7 @@ export default function App() {
           t.date >= start &&
           t.date <= end &&
           (insightAllAccounts || t.walletId === insightWalletId) &&
-          (insightCategory === 'all' || t.category === insightCategory),
+          matchesInsightCategory(t),
       )
       .reduce((sum, t) => sum + insightAmount(t), 0)
   const insightPrevBounds = periodBounds(insightPeriod, shiftDateBy(insightDate, insightPeriod, -1))
@@ -1016,7 +1020,7 @@ export default function App() {
         t.date >= insightPrevBounds.start &&
         t.date <= insightPrevBounds.end &&
         (insightAllAccounts || t.walletId === insightWalletId) &&
-        (insightCategory === 'all' || t.category === insightCategory),
+        matchesInsightCategory(t),
     )
     .reduce((sum, t) => sum + insightAmount(t), 0)
   const insightIncomeChangePct =
@@ -1094,7 +1098,7 @@ export default function App() {
   const insightCalendarDates = new Set(
     data.transactions
       .filter((t) => (insightWalletId === 'all' || t.walletId === insightWalletId) &&
-        (insightCategory === 'all' || t.category === insightCategory))
+        matchesInsightCategory(t))
       .map((t) => t.date),
   )
   const homePeriodTx = homeWallet
