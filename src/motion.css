@@ -1596,3 +1596,50 @@
     transition: none !important;
   }
 }
+
+/* Insights income, expense and net summary. */
+.insightCashflowPanel .spzInsightMeta {
+  margin-top: 2px;
+}
+.insightCashflowGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.insightCashflowMetric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  padding: 11px 9px;
+  border: 1px solid var(--line, rgba(127, 140, 155, 0.18));
+  border-radius: 12px;
+  background: var(--surface2, rgba(127, 140, 155, 0.06));
+}
+.insightCashflowMetric > span {
+  color: var(--muted, #5b6b7c);
+  font-size: 11px;
+  font-weight: 650;
+}
+.insightCashflowMetric > strong {
+  max-width: 100%;
+  color: var(--text, #0c1521);
+  font-size: clamp(12px, 3.2vw, 16px);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.insightCashflowMetric.income > strong {
+  color: var(--success, #0a9b73);
+}
+.insightCashflowMetric.expenses > strong {
+  color: var(--danger, #d9434e);
+}
+.insightCashflowMetric.net > strong.negative {
+  color: var(--danger, #d9434e);
+}
+@media (max-width: 360px) {
+  .insightCashflowGrid { gap: 5px; }
+  .insightCashflowMetric { padding: 9px 6px; }
+}
