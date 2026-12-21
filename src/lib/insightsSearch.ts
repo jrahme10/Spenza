@@ -8,16 +8,31 @@ function getInsightsPage() {
   )
 }
 
-function getPeriod(page: HTMLElement): 'daily' | 'monthly' | 'yearly' {
+function getPeriod(page: HTMLElement): 'daily' | 'weekly' | 'monthly' | 'yearly' {
   const selected = page.querySelector<HTMLButtonElement>('.periodFilters button.selected')
   const text = selected?.textContent?.trim().toLowerCase() || ''
-  if (text.includes('calendar')) return 'daily'
-  if (text === 'daily') return 'monthly'
+  if (text === 'day' || text === 'daily' || text.includes('calendar')) return 'daily'
+  if (text === 'week' || text === 'weekly') return 'weekly'
+  if (text === 'month' || text === 'monthly') return 'monthly'
   return 'yearly'
 }
 
-function inPeriod(date: string, selectedDate: string, period: 'daily' | 'monthly' | 'yearly') {
+function inPeriod(
+  date: string,
+  selectedDate: string,
+  period: 'daily' | 'weekly' | 'monthly' | 'yearly',
+) {
   if (period === 'daily') return date === selectedDate
+  if (period === 'weekly') {
+    const selected = new Date(`${selectedDate}T12:00:00`)
+    const start = new Date(selected)
+    start.setDate(selected.getDate() - ((selected.getDay() + 6) % 7))
+    const end = new Date(start)
+    end.setDate(start.getDate() + 6)
+    const toIso = (value: Date) =>
+      `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+    return date >= toIso(start) && date <= toIso(end)
+  }
   if (period === 'monthly') return date.slice(0, 7) === selectedDate.slice(0, 7)
   return date.slice(0, 4) === selectedDate.slice(0, 4)
 }
@@ -100,10 +115,15 @@ async function renderResults(page: HTMLElement, host: HTMLElement, input: HTMLIn
   const matches = data.transactions
     .filter((transaction) => {
       const belongsToAccount =
-        transaction.walletId === accountId || transaction.toWalletId === accountId
+        accountId === 'all' ||
+        transaction.walletId === accountId ||
+        transaction.toWalletId === accountId
       if (!belongsToAccount) return false
       if (selectedDate && !inPeriod(transaction.date, selectedDate, period)) return false
-      if (category !== 'all' && transaction.category !== category) return false
+      if (
+        category !== 'all' &&
+        transaction.category.trim().toLocaleLowerCase() !== category.trim().toLocaleLowerCase()
+      ) return false
       if (!query) return true
       const source = walletById.get(transaction.walletId)
       const destination = walletById.get(transaction.toWalletId || '')
