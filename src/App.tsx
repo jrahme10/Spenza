@@ -914,8 +914,15 @@ export default function App() {
         data.wallets.find((wallet) => wallet.id === transaction.walletId)?.currency || insightCurrency
       totals[currency][transaction.type === 'income' ? 'income' : 'expenses'] += transaction.amount
     }
-    return (Object.entries(totals) as [Currency, { income: number; expenses: number }][])
-      .filter(([, values]) => values.income > 0 || values.expenses > 0)
+    const currencies = [
+      ...new Set(
+        data.wallets
+          .filter((wallet) => insightAllAccounts || wallet.id === insightWalletId)
+          .map((wallet) => wallet.currency),
+      ),
+    ]
+    return currencies
+      .map((currency) => [currency, totals[currency]] as [Currency, { income: number; expenses: number }])
       .sort(([a], [b]) => (a === 'USD' ? -1 : b === 'USD' ? 1 : 0))
   })()
   const insightCategoryTotals: SpendingCategory[] = (() => {
