@@ -918,20 +918,6 @@ export default function App() {
       .filter(([, values]) => values.income > 0 || values.expenses > 0)
       .sort(([a], [b]) => (a === 'USD' ? -1 : b === 'USD' ? 1 : 0))
   })()
-  const insightPreviousIncome = data.transactions
-    .filter(
-      (t) =>
-        t.type === 'income' &&
-        t.date >= insightPrevBounds.start &&
-        t.date <= insightPrevBounds.end &&
-        (insightAllAccounts || t.walletId === insightWalletId) &&
-        (insightCategory === 'all' || t.category === insightCategory),
-    )
-    .reduce((sum, t) => sum + insightAmount(t), 0)
-  const insightIncomeChangePct =
-    insightPreviousIncome > 0
-      ? Math.round(((insightIncome - insightPreviousIncome) / insightPreviousIncome) * 100)
-      : null
   const insightCategoryTotals: SpendingCategory[] = (() => {
     const rows = data.categories
       .map((c) => ({
@@ -1016,6 +1002,20 @@ export default function App() {
       )
       .reduce((sum, t) => sum + insightAmount(t), 0)
   const insightPrevBounds = periodBounds(insightPeriod, shiftDateBy(insightDate, insightPeriod, -1))
+  const insightPreviousIncome = data.transactions
+    .filter(
+      (t) =>
+        t.type === 'income' &&
+        t.date >= insightPrevBounds.start &&
+        t.date <= insightPrevBounds.end &&
+        (insightAllAccounts || t.walletId === insightWalletId) &&
+        (insightCategory === 'all' || t.category === insightCategory),
+    )
+    .reduce((sum, t) => sum + insightAmount(t), 0)
+  const insightIncomeChangePct =
+    insightPreviousIncome > 0
+      ? Math.round(((insightIncome - insightPreviousIncome) / insightPreviousIncome) * 100)
+      : null
   const insightPrevExpenses = sumInsightExpensesIn(insightPrevBounds.start, insightPrevBounds.end)
   const insightChangePct =
     insightPrevExpenses > 0
