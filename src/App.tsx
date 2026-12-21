@@ -902,6 +902,36 @@ export default function App() {
   const insightTransfers = insightTransactions
     .filter((t) => t.type === 'transfer')
     .reduce((sum, t) => sum + insightAmount(t), 0)
+  // Keep account currencies separate when Insights is set to All accounts.
+  const insightTotalsByCurrency = (() => {
+    const totals: Record<Currency, { income: number; expenses: number }> = {
+      USD: { income: 0, expenses: 0 },
+      LBP: { income: 0, expenses: 0 },
+    }
+    for (const transaction of insightTransactions) {
+      if (transaction.type !== 'income' && transaction.type !== 'expense') continue
+      const currency =
+        data.wallets.find((wallet) => wallet.id === transaction.walletId)?.currency || insightCurrency
+      totals[currency][transaction.type === 'income' ? 'income' : 'expenses'] += transaction.amount
+    }
+    return (Object.entries(totals) as [Currency, { income: number; expenses: number }][])
+      .filter(([, values]) => values.income > 0 || values.expenses > 0)
+      .sort(([a], [b]) => (a === 'USD' ? -1 : b === 'USD' ? 1 : 0))
+  })()
+  const insightPreviousIncome = data.transactions
+    .filter(
+      (t) =>
+        t.type === 'income' &&
+        t.date >= insightPrevBounds.start &&
+        t.date <= insightPrevBounds.end &&
+        (insightAllAccounts || t.walletId === insightWalletId) &&
+        (insightCategory === 'all' || t.category === insightCategory),
+    )
+    .reduce((sum, t) => sum + insightAmount(t), 0)
+  const insightIncomeChangePct =
+    insightPreviousIncome > 0
+      ? Math.round(((insightIncome - insightPreviousIncome) / insightPreviousIncome) * 100)
+      : null
   const insightCategoryTotals: SpendingCategory[] = (() => {
     const rows = data.categories
       .map((c) => ({
@@ -1752,6 +1782,57 @@ export default function App() {
                   date={insightDate}
                   rate={rate}
                 />
+                {(insightWallet || insightAllAccounts) && (
+                  <article className="categoryPanel insightCashflowPanel">
+                    <div className="refSectionHead compact">
+                      <h2>Income & Cash Flow</h2>
+                    </div>
+                    <div className="spzInsightMeta">
+                      <span
+                        className={
+                          insightIncomeChangePct === null
+                            ? ''
+                            : insightIncomeChangePct >= 0
+                              ? 'down'
+                              : 'up'
+                        }
+                      >
+                        {insightIncomeChangePct === null
+                          ? `No income ${insightPrevWord}`
+                          : `${insightIncomeChangePct > 0 ? '+' : '−'}${Math.abs(insightIncomeChangePct)}% income vs ${insightPrevWord}`}
+                      </span>
+                      <span>Transfers excluded</span>
+                    </div>
+                    <div className="insightCashflowGrid">
+                      {([
+                        { key: 'income', label: 'Income' },
+                        { key: 'expenses', label: 'Expenses' },
+                        { key: 'net', label: 'Net' },
+                      ] as const).map((metric) => (
+                        <div className={`insightCashflowMetric ${metric.key}`} key={metric.key}>
+                          <span>{metric.label}</span>
+                          {insightTotalsByCurrency.length ? (
+                            insightTotalsByCurrency.map(([currency, totals]) => {
+                              const value =
+                                metric.key === 'income'
+                                  ? totals.income
+                                  : metric.key === 'expenses'
+                                    ? totals.expenses
+                                    : totals.income - totals.expenses
+                              return (
+                                <strong key={currency} className={value < 0 ? 'negative' : ''}>
+                                  {money(value, currency)}
+                                </strong>
+                              )
+                            })
+                          ) : (
+                            <strong>{money(0, insightCurrency)}</strong>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </article>
+                )}
                 {(insightWallet || insightAllAccounts) && (
                   <>
                     <article className="categoryPanel">
